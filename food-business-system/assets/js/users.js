@@ -7,16 +7,12 @@
 
 const Users = {
   title: 'User Management',
-  subtitle: 'Manage administrator and staff demonstration accounts and module permissions',
+  subtitle: 'Manage administrator and staff accounts and module permissions',
   state: { search: '', role: '', status: '', page: 1 },
   users: [],
 
   async render(el) {
     el.innerHTML = `
-      <div class="alert alert-soft-warning d-flex gap-2 align-items-center mb-3">
-        <i class="bi bi-shield-exclamation fs-5"></i>
-        <div class="small"><strong>Local Demonstration Authentication:</strong> Accounts and demo passwords are stored locally in this browser for role demonstration only. Do not use real passwords.</div>
-      </div>
       <div class="card">
         <div class="card-body border-bottom"><div class="toolbar">
           <div class="search-box"><i class="bi bi-search"></i>
@@ -127,9 +123,8 @@ const Users = {
         <div class="col-sm-4"><label class="form-label">User ID</label><input class="form-control mono" name="id" value="${Utils.esc(u.id)}" readonly></div>
         <div class="col-sm-8"><label class="form-label required">Full Name</label><input class="form-control" name="fullName" value="${Utils.esc(u.fullName)}" maxlength="80" autofocus></div>
         <div class="col-sm-6"><label class="form-label required">Username</label><input class="form-control mono" name="username" value="${Utils.esc(u.username)}" maxlength="30"></div>
-        <div class="col-sm-6"><label class="form-label required">Demo Password</label>
-          <input type="text" class="form-control" name="password" value="${Utils.esc(u.password)}" maxlength="40" placeholder="Demo password (min. 4 chars)">
-          <div class="form-text">Plain demo password for local testing only.</div></div>
+        <div class="col-sm-6"><label class="form-label required">Password</label>
+          <input type="text" class="form-control" name="password" value="${Utils.esc(u.password)}" maxlength="40" placeholder="Password (min. 4 chars)"></div>
         <div class="col-sm-4"><label class="form-label required">Role</label>
           <select class="form-select" name="role" id="usr-form-role" ${!isAdminActor ? 'disabled' : ''}>
             ${isAdminActor ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrator</option>` : ''}
@@ -185,7 +180,7 @@ const Users = {
       if (!d.fullName || d.fullName.length < 2) errors.fullName = 'Full name is required.';
       if (!uname || !/^[a-z0-9._-]{3,30}$/.test(uname)) errors.username = 'Use 3–30 lowercase letters, numbers, dots, dashes or underscores.';
       else if (this.users.some(x => x.username.toLowerCase() === uname && (!isEdit || x.id !== u.id))) errors.username = 'This username is already taken.';
-      if (!d.password || d.password.length < 4) errors.password = 'Demo password must be at least 4 characters.';
+      if (!d.password || d.password.length < 4) errors.password = 'Password must be at least 4 characters.';
       if (d.phone && !Utils.isPhone(d.phone)) errors.phone = 'Enter a valid contact number.';
 
       // Prevent removing or deactivating the last active administrator
@@ -248,7 +243,7 @@ const Users = {
           <div><div class="detail-label">Role</div><div class="detail-value">${Auth.roleLabel(u.role, u)}</div></div>
           <div><div class="detail-label">Account Status</div><div class="detail-value text-capitalize">${u.status || 'active'}</div></div>
           <div><div class="detail-label">Contact Number</div><div class="detail-value">${Utils.esc(u.phone || '—')}</div></div>
-          ${canSeePw ? `<div><div class="detail-label">Demo Password</div><div class="detail-value mono">${Utils.esc(u.password)}</div></div>` : ''}
+          ${canSeePw ? `<div><div class="detail-label">Password</div><div class="detail-value mono">${Utils.esc(u.password)}</div></div>` : ''}
         </div>
         <div class="detail-label mb-2">Assigned Permissions</div>
         <div class="d-flex flex-wrap gap-1">

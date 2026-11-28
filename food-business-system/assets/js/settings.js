@@ -6,7 +6,7 @@
 
 const SettingsPage = {
   title: 'Settings',
-  subtitle: 'Configure business details, receipt layout, preferences and local data backups',
+  subtitle: 'Configure business details, receipt layout, preferences and data backups',
   BACKUP_VERSION: 1,
 
   async render(el) {
@@ -18,12 +18,6 @@ const SettingsPage = {
     const lastBackup = p.lastBackup ? Utils.fmtDateTime(p.lastBackup) : 'Never backed up';
 
     el.innerHTML = `
-      <div class="alert alert-soft-info d-flex flex-wrap gap-2 align-items-center mb-3">
-        <i class="bi bi-hdd-stack fs-5"></i>
-        <div class="flex-grow-1 small"><strong>Local Browser Storage:</strong> This application runs entirely in your browser with no cloud server. Please export a JSON backup regularly and keep it in a safe folder or USB drive.</div>
-        <span class="badge badge-soft-info text-wrap text-start">Last backup: ${Utils.esc(lastBackup)}</span>
-      </div>
-
       <div class="row g-3">
         <!-- Business & Receipt Settings -->
         <div class="col-lg-7">
@@ -73,7 +67,7 @@ const SettingsPage = {
                 <label class="form-check"><input type="checkbox" class="form-check-input" name="receiptShowCashier" ${s.receiptShowCashier !== false ? 'checked' : ''}>
                   <span class="form-check-label">Show cashier name on receipt</span></label></div>
 
-              <div class="col-12"><hr class="my-1"><h2 class="h6 fw-semibold mb-0">Application Preferences <span class="text-muted fw-normal small">(saved in LocalStorage)</span></h2></div>
+              <div class="col-12"><hr class="my-1"><h2 class="h6 fw-semibold mb-0">Application Preferences</h2></div>
               <div class="col-sm-6"><label class="form-label" for="set-page-size">Table rows per page</label>
                 <select class="form-select" id="set-page-size" name="pageSize">
                   ${[5, 10, 20, 50].map(n => `<option value="${n}" ${Number(p.pageSize) === n ? 'selected' : ''}>${n} rows</option>`).join('')}
@@ -95,11 +89,14 @@ const SettingsPage = {
           </form>
         </div>
 
-        <!-- Backup, Restore, CSV Exports & Reset -->
+        <!-- Backup, Restore & CSV Exports -->
         <div class="col-lg-5 d-flex flex-column gap-3">
           <!-- JSON Backup & Restore -->
           <div class="card">
-            <div class="card-header"><i class="bi bi-shield-check me-2"></i>Backup &amp; Restore (JSON)</div>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span><i class="bi bi-shield-check me-2"></i>Backup &amp; Restore (JSON)</span>
+              <span class="badge badge-soft-info fw-normal">Last backup: ${Utils.esc(lastBackup)}</span>
+            </div>
             <div class="card-body">
               <p class="small text-muted mb-3">A JSON backup contains all menu products, raw ingredients, categories, sales transactions, inventory movements, suppliers, user accounts and settings.</p>
               <div class="row g-2 text-center mb-3 small">
@@ -130,15 +127,6 @@ const SettingsPage = {
                 <button class="btn btn-light btn-sm" data-csv="suppliers"><i class="bi bi-truck me-1"></i>Suppliers</button>
                 <a class="btn btn-light btn-sm" href="#/reports"><i class="bi bi-bar-chart-line me-1"></i>Reports</a>
               </div>
-            </div>
-          </div>
-
-          <!-- Reset Demo Data -->
-          <div class="card border-danger-subtle">
-            <div class="card-header text-danger"><i class="bi bi-exclamation-octagon me-2"></i>Reset Demo Data</div>
-            <div class="card-body">
-              <p class="small text-muted mb-3">Replaces all current records with a fresh starting set of menu products, raw ingredients, suppliers, and staff accounts.</p>
-              <button class="btn btn-outline-danger w-100" id="btn-reset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Sample Demo Data</button>
             </div>
           </div>
         </div>
@@ -230,9 +218,6 @@ const SettingsPage = {
       if (k === 'sales') Sales.exportCSV();
       if (k === 'suppliers') Suppliers.exportCSV();
     }));
-
-    // Reset demo data
-    el.querySelector('#btn-reset').addEventListener('click', () => this.resetDemo());
   },
 
   async exportBackup() {

@@ -315,10 +315,9 @@ const App = {
         </div>
         <div class="detail-label mb-2">Module access</div>
         <div class="d-flex flex-wrap gap-1 mb-4">${Auth.MODULES.filter(x => Auth.can(x.key)).map(x => `<span class="badge badge-soft-success">${x.label}</span>`).join('')}</div>
-        <form id="pw-form" novalidate><div class="detail-label mb-2">Change demo password</div>
+        <form id="pw-form" novalidate><div class="detail-label mb-2">Change password</div>
           <div class="row g-2"><div class="col-sm-6"><input type="password" class="form-control" name="current" aria-label="Current password" autocomplete="current-password" placeholder="Current password"></div>
           <div class="col-sm-6"><input type="password" class="form-control" name="next" aria-label="New password" autocomplete="new-password" placeholder="New password (min. 4 chars)"></div></div>
-          <div class="form-text">Demo passwords are stored locally in plain form. Never reuse a real password.</div>
           <button class="btn btn-soft btn-sm mt-2" type="submit"><i class="bi bi-key me-1"></i>Update Password</button></form>`
     });
     m.el.querySelector('#pw-form').addEventListener('submit', async e => {

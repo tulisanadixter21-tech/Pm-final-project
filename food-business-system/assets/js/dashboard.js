@@ -66,8 +66,6 @@ const Dashboard = {
     expBatches.sort((a, b) => a.status.days - b.status.days || a.productName.localeCompare(b.productName));
 
     const range = Prefs.get('dashboardRange') || '7';
-    const last = Prefs.get('lastBackup');
-    const needBackup = Auth.can('settings') && (!last || (Date.now() - new Date(last).getTime()) / 86400000 >= 7);
     const th = Utils.expiryThresholds();
     const allTimeTotals = Stats.totals(this.txns);
     const expBatchCount = expBatches.filter(b => b.status.key === 'expired').length;
@@ -83,10 +81,6 @@ const Dashboard = {
     const colCls = canSeeSales ? 'col-6 col-md-4 col-xl-2' : 'col-6 col-xl-3';
 
     el.innerHTML = `
-      ${needBackup ? `<div class="alert alert-soft-info d-flex align-items-center gap-2 mb-3"><i class="bi bi-cloud-arrow-down fs-5"></i>
-        <div class="flex-grow-1">Your records are stored only in this browser. ${last ? `Last backup: ${Utils.fmtDateTime(last)}.` : 'You have not made a backup yet.'}</div>
-        <a href="#/settings" class="btn btn-sm btn-outline-primary">Back up now</a></div>` : ''}
-
       ${Auth.can('inventory') && (expBatchCount > 0 || verySoonBatchCount > 0) && Prefs.get('expiryAlerts') !== false ? `
       <div class="alert ${expBatchCount > 0 ? 'alert-soft-danger' : 'alert-soft-orange'} d-flex flex-wrap align-items-center gap-2 mb-3">
         <i class="bi bi-${expBatchCount > 0 ? 'calendar-x' : 'hourglass-bottom'} fs-5"></i>
