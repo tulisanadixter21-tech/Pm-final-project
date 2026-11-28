@@ -5,7 +5,7 @@
    ========================================================= */
 'use strict';
 
-const CACHE_NAME = 'food-business-ims-v20';
+const CACHE_NAME = 'food-business-ims-v21';
 const ASSETS = [
   './',
   './index.html',

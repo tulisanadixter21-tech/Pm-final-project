@@ -15,10 +15,10 @@
   <!-- Local vendor libraries (no CDN, works offline) -->
   <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=20">
+  <link rel="stylesheet" href="assets/css/style.css?v=21">
   <script>
     (function () {
-      var BUILD = '2026-11-28-foods-v20';
+      var BUILD = '2026-11-28-foods-v21';
       try {
         if (localStorage.getItem('fbs_build_ver') !== BUILD) {
           localStorage.setItem('fbs_build_ver', BUILD);
@@ -54,75 +54,35 @@
 
   <!-- ================= LOGIN SCREEN ================= -->
   <div id="login-screen" class="login-screen d-none">
-    <div class="login-shell">
-      <div class="login-showcase d-none d-lg-flex">
-        <div class="login-pill">
-          <i class="bi bi-wifi-off"></i>
-          <span>Offline-Ready Restaurant POS &amp; Kitchen IMS</span>
+    <div class="login-card card">
+      <div class="card-body p-4 p-md-5">
+        <div class="text-center mb-4">
+          <div class="brand-logo brand-logo-lg mx-auto mb-3"><i class="bi bi-shop"></i></div>
+          <h1 class="h4 fw-bold mb-1 js-business-name">Food Business</h1>
+          <p class="text-muted small mb-0">Inventory &amp; Sales Management System</p>
         </div>
-        <div class="login-hero-title">Fresh Kitchen Prep, Smart Shelf-Life &amp; Fast Counter Sales.</div>
-        <p class="login-hero-sub">
-          Built for food hubs and cafés—track perishable ingredient batches with FEFO, link supplier deliveries to menu recipes, and ring up orders seamlessly.
-        </p>
-        <div class="login-highlights">
-          <div class="login-highlight-item">
-            <span class="login-highlight-icon"><i class="bi bi-hourglass-split"></i></span>
-            <div>
-              <div class="fw-semibold">FEFO Perishable Batch Tracking</div>
-              <div class="login-highlight-sub">Automatically uses earliest non-expired ingredients first</div>
+        <form id="login-form" novalidate>
+          <div class="mb-3">
+            <label for="login-username" class="form-label">Username</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-person"></i></span>
+              <input type="text" class="form-control" id="login-username" name="username" autocomplete="username" required>
             </div>
           </div>
-          <div class="login-highlight-item">
-            <span class="login-highlight-icon"><i class="bi bi-truck"></i></span>
-            <div>
-              <div class="fw-semibold">Supplier-Linked Kitchen Prep</div>
-              <div class="login-highlight-sub">Traceable raw-ingredient restocks &amp; recipe deductions</div>
+          <div class="mb-3">
+            <label for="login-password" class="form-label">Password</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-lock"></i></span>
+              <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" required>
+              <button class="btn btn-outline-secondary" type="button" id="login-toggle-pw" title="Show password"><i class="bi bi-eye"></i></button>
             </div>
           </div>
-          <div class="login-highlight-item">
-            <span class="login-highlight-icon"><i class="bi bi-shield-check"></i></span>
-            <div>
-              <div class="fw-semibold">Role-Based Access (CIA Triad)</div>
-              <div class="login-highlight-sub">Dedicated workspaces for Admin, POS Cashier &amp; Kitchen Staff</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="login-card card">
-        <div class="card-body p-4 p-md-5">
-          <div class="text-center mb-4">
-            <div class="brand-logo brand-logo-lg mx-auto mb-3"><i class="bi bi-shop"></i></div>
-            <h1 class="h4 fw-bold mb-1 js-business-name">Food Business</h1>
-            <p class="text-muted small mb-0">Inventory &amp; Sales Management System</p>
-          </div>
-          <form id="login-form" novalidate>
-            <div class="mb-3">
-              <label for="login-username" class="form-label">Username</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-person"></i></span>
-                <input type="text" class="form-control" id="login-username" name="username" autocomplete="username" required>
-              </div>
-            </div>
-            <div class="mb-3">
-              <label for="login-password" class="form-label">Password</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" required>
-                <button class="btn btn-outline-secondary" type="button" id="login-toggle-pw" title="Show password"><i class="bi bi-eye"></i></button>
-              </div>
-            </div>
-            <div class="alert alert-danger py-2 small d-none" id="login-error"></div>
-            <button type="submit" class="btn btn-primary w-100 py-2"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
-          </form>
-          <div class="demo-accounts mt-4">
-            <div class="small fw-semibold mb-2"><i class="bi bi-info-circle me-1"></i>Demo accounts</div>
-            <div class="d-flex flex-wrap gap-2" id="demo-accounts"></div>
-            <p class="text-muted small mt-3 mb-0">
-              This is a <strong>local demonstration login</strong>. Accounts are stored only in this browser.
-              Do not use real passwords.
-            </p>
-          </div>
+          <div class="alert alert-danger py-2 small d-none" id="login-error"></div>
+          <button type="submit" class="btn btn-primary w-100 py-2"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
+        </form>
+        <div class="demo-accounts mt-4">
+          <div class="small fw-semibold mb-2"><i class="bi bi-info-circle me-1"></i>Demo accounts</div>
+          <div class="d-flex flex-wrap gap-2" id="demo-accounts"></div>
         </div>
       </div>
     </div>
@@ -206,19 +166,19 @@
   <script src="assets/vendor/chartjs/chart.umd.min.js"></script>
 
   <!-- Application scripts (order matters) -->
-  <script src="assets/js/utilities.js?v=20"></script>
-  <script src="assets/js/storage.js?v=20"></script>
-  <script src="assets/js/database.js?v=20"></script>
-  <script src="assets/js/data.js?v=20"></script>
-  <script src="assets/js/auth.js?v=20"></script>
-  <script src="assets/js/dashboard.js?v=20"></script>
-  <script src="assets/js/products.js?v=20"></script>
-  <script src="assets/js/inventory.js?v=20"></script>
-  <script src="assets/js/sales.js?v=20"></script>
-  <script src="assets/js/suppliers.js?v=20"></script>
-  <script src="assets/js/reports.js?v=20"></script>
-  <script src="assets/js/users.js?v=20"></script>
-  <script src="assets/js/settings.js?v=20"></script>
-  <script src="assets/js/app.js?v=20"></script>
+  <script src="assets/js/utilities.js?v=21"></script>
+  <script src="assets/js/storage.js?v=21"></script>
+  <script src="assets/js/database.js?v=21"></script>
+  <script src="assets/js/data.js?v=21"></script>
+  <script src="assets/js/auth.js?v=21"></script>
+  <script src="assets/js/dashboard.js?v=21"></script>
+  <script src="assets/js/products.js?v=21"></script>
+  <script src="assets/js/inventory.js?v=21"></script>
+  <script src="assets/js/sales.js?v=21"></script>
+  <script src="assets/js/suppliers.js?v=21"></script>
+  <script src="assets/js/reports.js?v=21"></script>
+  <script src="assets/js/users.js?v=21"></script>
+  <script src="assets/js/settings.js?v=21"></script>
+  <script src="assets/js/app.js?v=21"></script>
 </body>
 </html>
