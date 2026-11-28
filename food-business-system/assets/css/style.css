@@ -48,6 +48,15 @@
   --bs-body-bg: #f3f6f4;
   --bs-border-color: #e2e8e5;
   --bs-border-radius: .55rem;
+
+  /* Safe OKLab gradient interpolation token with legacy fallback */
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 *, *::before, *::after {
@@ -368,22 +377,138 @@ body {
   z-index: 2000;
 }
 .login-screen {
+  position: relative;
+  isolation: isolate;
   min-height: 100svh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  background-color: #091d13;
+  overflow: hidden;
+}
+.login-screen::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  z-index: -2;
+  /* Mandatory fallback before image-set() for legacy browsers */
+  background-image: url("../images/login-bg-1x.jpg");
+  background-image: image-set(
+    url("../images/login-bg-1x.webp") type("image/webp") 1x,
+    url("../images/login-bg-2x.webp") type("image/webp") 2x,
+    url("../images/login-bg-1x.jpg") type("image/jpeg") 1x,
+    url("../images/login-bg-2x.jpg") type("image/jpeg") 2x
+  );
+  background-size: cover;
+  background-position: center;
+  transform: scale(1.02);
+}
+.login-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background:
-    radial-gradient(circle at 15% 20%, rgba(22, 163, 74, .12), transparent 42%),
-    radial-gradient(circle at 85% 80%, rgba(22, 163, 74, .1), transparent 42%),
-    var(--bg);
+    radial-gradient(circle at 18% 22%, rgba(22, 163, 74, .28), transparent 48%),
+    linear-gradient(
+      125deg var(--in-oklab),
+      rgba(6, 24, 15, .88) 0%,
+      rgba(9, 32, 20, .74) 48%,
+      rgba(12, 20, 28, .8) 100%
+    );
+}
+.login-shell {
+  width: 100%;
+  max-width: 1020px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2rem, 4vw, 3.75rem);
+}
+.login-showcase {
+  flex: 1 1 0%;
+  max-width: 500px;
+  flex-direction: column;
+  color: #ffffff;
+}
+.login-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  align-self: flex-start;
+  padding: .38rem .85rem;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, .24);
+  border: 1px solid rgba(134, 239, 172, .42);
+  color: #f0fdf4;
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  backdrop-filter: blur(8px);
+  margin-bottom: 1.15rem;
+}
+.login-hero-title {
+  font-size: clamp(1.85rem, 2.7vw, 2.45rem);
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -.025em;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .35);
+  margin-bottom: .9rem;
+}
+.login-hero-sub {
+  font-size: .96rem;
+  line-height: 1.6;
+  color: rgba(241, 245, 249, .92);
+  margin-bottom: 1.65rem;
+}
+.login-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+.login-highlight-item {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .75rem 1rem;
+  border-radius: 14px;
+  background: rgba(15, 29, 22, .62);
+  border: 1px solid rgba(255, 255, 255, .14);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
+  font-size: .86rem;
+}
+.login-highlight-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, .22);
+  border: 1px solid rgba(134, 239, 172, .35);
+  color: #86efac;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+.login-highlight-sub {
+  font-size: .77rem;
+  color: rgba(226, 232, 240, .86);
 }
 .login-card {
   width: 100%;
   max-width: 440px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  box-shadow: var(--shadow-lg);
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, .97);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .65);
+  border-radius: 22px;
+  box-shadow:
+    0 24px 48px -12px rgba(5, 16, 10, .48),
+    0 8px 20px -4px rgba(5, 16, 10, .26),
+    0 0 0 1px rgba(255, 255, 255, .15);
 }
 .demo-accounts {
   background: var(--brand-lighter);

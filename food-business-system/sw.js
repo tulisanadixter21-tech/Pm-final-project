@@ -5,7 +5,7 @@
    ========================================================= */
 'use strict';
 
-const CACHE_NAME = 'food-business-ims-v19';
+const CACHE_NAME = 'food-business-ims-v20';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,10 @@ const ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './assets/css/style.css',
+  './assets/images/login-bg-1x.webp',
+  './assets/images/login-bg-2x.webp',
+  './assets/images/login-bg-1x.jpg',
+  './assets/images/login-bg-2x.jpg',
   './assets/images/foods/classic-burger.jpg',
   './assets/images/foods/fries-large.jpg',
   './assets/images/foods/iced-tea.jpg',
