@@ -54,6 +54,20 @@ const Prefs = (() => {
     'ING-012': 'assets/images/ingredients/takeout-packaging.jpg'
   };
 
+  /** Default raw-ingredient recipe (per 1 serving) for each seeded menu item. */
+  const DEFAULT_RECIPES = {
+    P001: [{ ingredientId: 'ING-001', qty: 0.2 }, { ingredientId: 'ING-002', qty: 0.12 }],
+    P002: [{ ingredientId: 'ING-006', qty: 0.25 }, { ingredientId: 'ING-007', qty: 0.05 }],
+    P003: [{ ingredientId: 'ING-011', qty: 0.02 }],
+    P004: [{ ingredientId: 'ING-004', qty: 0.25 }, { ingredientId: 'ING-005', qty: 0.1 }],
+    P005: [{ ingredientId: 'ING-008', qty: 0.1 }, { ingredientId: 'ING-009', qty: 0.1 }],
+    P006: [{ ingredientId: 'ING-001', qty: 0.2 }, { ingredientId: 'ING-003', qty: 0.15 }],
+    P007: [{ ingredientId: 'ING-005', qty: 0.08 }, { ingredientId: 'ING-008', qty: 0.15 }],
+    P008: [{ ingredientId: 'ING-003', qty: 0.2 }, { ingredientId: 'ING-007', qty: 0.05 }, { ingredientId: 'ING-008', qty: 0.05 }],
+    P009: [{ ingredientId: 'ING-010', qty: 0.2 }, { ingredientId: 'ING-011', qty: 0.03 }],
+    P010: [{ ingredientId: 'ING-008', qty: 0.15 }, { ingredientId: 'ING-010', qty: 0.15 }]
+  };
+
   const SEED_INGREDIENT_NAME_IMAGES = {
     'burger buns': 'assets/images/ingredients/burger-buns.jpg',
     'beef patties': 'assets/images/ingredients/beef-patties.jpg',
@@ -213,7 +227,7 @@ const Prefs = (() => {
         description: 'Rich dark cocoa fudge frosting tub for layered chocolate cakes.',
         image: SEED_INGREDIENT_IMAGES['ING-009'],
         batches: [
-          { id: 'ING-009-B01', dateReceived: dateKey(addDays(now, -5)), expirationDate: dateKey(addDays(now, 1)), qty: 6, initialQty: 12, note: 'Chilled pastry tub (expiring very soon)' }
+          { id: 'ING-009-B01', dateReceived: dateKey(addDays(now, -5)), expirationDate: dateKey(addDays(now, 1)), qty: 6, initialQty: 12, note: 'Chilled pastry tub batch 1' }
         ]
       },
       {
@@ -335,33 +349,46 @@ const Prefs = (() => {
     // 2. Migrate & sync IndexedDB products, categories, transactions, and movements stores safely
     if (typeof DB !== 'undefined' && DB && typeof DB.run === 'function') {
       try {
-        await DB.run(['products', 'categories', 'transactions', 'movements', 'suppliers', 'users', 'customers'], 'readwrite', async tx => {
+        const migrateCashier = localStorage.getItem('fbs_cashier_sales_only_v2') !== '1';
+        const migrateStaffTriad = localStorage.getItem('fbs_staff_rbac_triad_v1') !== '1';
+        const upgradeFracRecipes = localStorage.getItem('fbs_fractional_recipes_v1') !== '1';
+        const stripFinished = localStorage.getItem('fbs_supplier_ingredients_only_v2') !== '1';
+        const adminOnlyKeys = new Set(['dashboard', 'reports', 'users', 'settings']);
+        await DB.run(['products', 'categories', 'transactions', 'movements', 'suppliers', 'users'], 'readwrite', async tx => {
           const ps = tx.objectStore('products');
           const cs = tx.objectStore('categories');
           const ts = tx.objectStore('transactions');
           const ms = tx.objectStore('movements');
           const ss = tx.objectStore('suppliers');
           const us = tx.objectStore('users');
-          const custs = tx.objectStore('customers');
 
-          // One-time cleanup: clear sample sales, movements, and customer history while keeping current products
-          if (localStorage.getItem('fbs_clear_sample_history_v1') !== '1') {
-            await DB.req(ts.clear());
-            await DB.req(ms.clear());
-            await DB.req(custs.clear());
-            localStorage.setItem('fbs_clear_sample_history_v1', '1');
-            updatedCount++;
-          }
-
-          // Restrict default cashier account to Sales & POS only (one-time migration)
-          if (localStorage.getItem('fbs_cashier_sales_only_v1') !== '1') {
-            const cashier = await DB.req(us.get('U002'));
-            if (cashier && cashier.username === 'cashier') {
-              cashier.permissions = ['sales'];
-              await DB.req(us.put(cashier));
+          // Enforce strict CIA Triad role boundaries on staff accounts (non-destructive)
+          const allUsers = await DB.req(us.getAll());
+          for (const usr of allUsers) {
+            let uChanged = false;
+            if (!usr.status) {
+              usr.status = 'active';
+              uChanged = true;
+            }
+            if ((migrateCashier || migrateStaffTriad) && usr.id === 'U002' && usr.username === 'cashier') {
+              usr.permissions = ['sales'];
+              uChanged = true;
+            }
+            if (migrateStaffTriad && usr.id === 'U003' && usr.username === 'inventory') {
+              usr.permissions = ['inventory', 'products', 'suppliers'];
+              uChanged = true;
+            }
+            if (usr.role !== 'admin' && Array.isArray(usr.permissions)) {
+              const filtered = usr.permissions.filter(k => !adminOnlyKeys.has(k));
+              if (filtered.length !== usr.permissions.length) {
+                usr.permissions = filtered.length ? filtered : ['sales'];
+                uChanged = true;
+              }
+            }
+            if (uChanged) {
+              await DB.req(us.put(usr));
               updatedCount++;
             }
-            localStorage.setItem('fbs_cashier_sales_only_v1', '1');
           }
 
           // Rename "Chicken & Rice Meals" / "Chicken & Rice Meal" -> "Meals" in categories and transaction items
@@ -455,6 +482,14 @@ const Prefs = (() => {
                 existing.image = seed.image;
                 changed = true;
               }
+              if (Array.isArray(existing.batches)) {
+                existing.batches.forEach(b => {
+                  if (b && b.note === 'Chilled pastry tub (expiring very soon)') {
+                    b.note = 'Chilled pastry tub batch 1';
+                    changed = true;
+                  }
+                });
+              }
               if (changed) {
                 await DB.req(ps.put(existing));
                 updatedCount++;
@@ -462,28 +497,58 @@ const Prefs = (() => {
             }
           }
 
-          // Link suppliers to raw ingredients as well so Supplier dropdowns in Inventory Stock-In work seamlessly
+          // Ensure finished menu items have linked fractional raw-ingredient recipes (non-destructive)
+          for (const prod of all) {
+            const isIng = Boolean(prod.isIngredient || String(prod.id || '').startsWith('ING-'));
+            if (!isIng && DEFAULT_RECIPES[prod.id]) {
+              const hasRecipe = Array.isArray(prod.recipe) && prod.recipe.length > 0;
+              const isOldIntSeed = hasRecipe && prod.recipe.every(r => Number(r.qty) === 1);
+              if (!hasRecipe || (upgradeFracRecipes && isOldIntSeed)) {
+                prod.recipe = DEFAULT_RECIPES[prod.id].map(r => ({ ...r }));
+                await DB.req(ps.put(prod));
+                updatedCount++;
+              }
+            }
+          }
+
+          // Link suppliers strictly to raw ingredients (never finished menu products)
+          const ingIds = new Set(
+            all
+              .filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'))
+              .map(p => p.id)
+              .concat(seedIngredients.map(i => i.id))
+          );
           const sups = await DB.req(ss.getAll());
           const supMap = {
             'SUP-001': ['ING-001', 'ING-004', 'ING-008'],
             'SUP-002': ['ING-002', 'ING-003'],
-            'SUP-003': ['ING-010', 'ING-011'],
+            'SUP-003': ['ING-010', 'ING-011', 'ING-012'],
             'SUP-004': ['ING-004', 'ING-005'],
             'SUP-005': ['ING-009'],
             'SUP-006': ['ING-006', 'ING-007'],
-            'SUP-007': ['ING-002', 'ING-012']
+            'SUP-007': ['ING-002']
           };
           for (const s of sups) {
-            const extra = supMap[s.id];
-            if (extra) {
-              const set = new Set([...(s.productIds || []), ...extra]);
-              if (set.size !== (s.productIds || []).length) {
-                s.productIds = [...set];
-                await DB.req(ss.put(s));
-              }
+            const extra = supMap[s.id] || [];
+            let base = stripFinished
+              ? (s.productIds || []).filter(id => ingIds.has(id))
+              : (s.productIds || []);
+            if (stripFinished && s.id === 'SUP-007') {
+              base = base.filter(id => id !== 'ING-012');
+            }
+            const nextIds = [...new Set([...base, ...extra])];
+            if (nextIds.length !== (s.productIds || []).length || nextIds.some((id, idx) => id !== (s.productIds || [])[idx])) {
+              s.productIds = nextIds;
+              await DB.req(ss.put(s));
+              updatedCount++;
             }
           }
         });
+        // Persist one-time migration flags ONLY after the IndexedDB transaction commits
+        if (migrateCashier) localStorage.setItem('fbs_cashier_sales_only_v2', '1');
+        if (migrateStaffTriad) localStorage.setItem('fbs_staff_rbac_triad_v1', '1');
+        if (upgradeFracRecipes) localStorage.setItem('fbs_fractional_recipes_v1', '1');
+        if (stripFinished) localStorage.setItem('fbs_supplier_ingredients_only_v2', '1');
       } catch (e) {
         console.warn('IndexedDB ingredient migration skipped:', e);
       }
@@ -498,6 +563,7 @@ const Prefs = (() => {
     FALLBACK_INGREDIENT_IMAGE,
     SEED_FOOD_IMAGES,
     SEED_INGREDIENT_IMAGES,
+    DEFAULT_RECIPES,
     INGREDIENT_CATEGORIES,
     buildSeedIngredients,
     defaultFoodImage,

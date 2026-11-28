@@ -15,6 +15,7 @@ const Utils = (() => {
     }[c]));
   }
   function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
+  function roundQty(n) { return Math.round((Number(n) + Number.EPSILON) * 1000) / 1000; }
   function currencySymbol() {
     return (typeof App !== 'undefined' && App.settings && App.settings.currencySymbol) || '₱';
   }
@@ -23,8 +24,10 @@ const Utils = (() => {
     return (v < 0 ? '-' : '') + currencySymbol() +
       Math.abs(v).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  function num(n, decimals = 0) {
-    return (Number(n) || 0).toLocaleString('en-PH', { maximumFractionDigits: decimals });
+  function num(n, decimals) {
+    const v = Number(n) || 0;
+    const maxDec = decimals !== undefined ? decimals : (Number.isInteger(v) ? 0 : 2);
+    return v.toLocaleString('en-PH', { maximumFractionDigits: maxDec });
   }
   function initials(name) {
     return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
@@ -91,6 +94,8 @@ const Utils = (() => {
   const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
   const isPhone = v => /^\+?[0-9][0-9\s\-()]{6,18}$/.test(v) && v.replace(/\D/g, '').length >= 7;
   function isMoney(v) { return v !== '' && !isNaN(v) && Number(v) >= 0 && /^\d+(\.\d{1,2})?$/.test(String(v).trim()); }
+  function isNonNegNumber(v) { return v !== '' && !isNaN(v) && Number(v) >= 0 && /^\d+(\.\d{1,3})?$/.test(String(v).trim()); }
+  function isPosQty(v) { return isNonNegNumber(v) && Number(v) > 0; }
   function isWholeNumber(v) { return v !== '' && /^\d+$/.test(String(v).trim()); }
 
   /* ---------- Toasts ---------- */
@@ -352,21 +357,23 @@ const Utils = (() => {
    */
   function ensureProductBatches(p, refDate = new Date()) {
     if (!p) return [];
-    const stock = Math.max(0, Number(p.stock) || 0);
+    const stock = Math.max(0, roundQty(Number(p.stock) || 0));
     let batches = Array.isArray(p.batches)
-      ? p.batches.filter(b => b && Number(b.qty) > 0).map((b, idx) => ({
+      ? p.batches.filter(b => b && roundQty(b.qty) > 0).map((b, idx) => ({
           id: b.id || `${p.id}-B${pad(idx + 1, 2)}`,
           dateReceived: b.dateReceived ? dateKey(parseDate(b.dateReceived) || refDate) : dateKey(p.createdAt || refDate),
           expirationDate: b.expirationDate ? dateKey(parseDate(b.expirationDate)) : '',
-          qty: Math.max(0, Math.round(Number(b.qty) || 0)),
-          initialQty: Math.max(Number(b.initialQty) || 0, Math.round(Number(b.qty) || 0)),
+          qty: Math.max(0, roundQty(b.qty)),
+          initialQty: Math.max(roundQty(b.initialQty || 0), roundQty(b.qty)),
+          supplierId: b.supplierId || '',
+          supplierName: b.supplierName || '',
           note: b.note || ''
         }))
       : [];
 
-    const sum = batches.reduce((s, b) => s + b.qty, 0);
-    if (sum < stock) {
-      const diff = stock - sum;
+    const sum = roundQty(batches.reduce((s, b) => s + b.qty, 0));
+    if (sum < stock - 0.0005) {
+      const diff = roundQty(stock - sum);
       const defaultDays = Number(p.defaultShelfLifeDays) > 0 ? Number(p.defaultShelfLifeDays) : 14;
       const recDate = dateKey(p.createdAt || refDate);
       const expDate = p.expirationDate
@@ -378,21 +385,23 @@ const Utils = (() => {
         expirationDate: expDate,
         qty: diff,
         initialQty: diff,
+        supplierId: '',
+        supplierName: '',
         note: batches.length ? 'Reconciled stock' : 'Opening batch'
       });
-    } else if (sum > stock) {
+    } else if (sum > stock + 0.0005) {
       batches = sortBatchesFEFO(batches);
-      let excess = sum - stock;
+      let excess = roundQty(sum - stock);
       for (const b of batches) {
         if (excess <= 0) break;
-        const cut = Math.min(b.qty, excess);
-        b.qty -= cut;
-        excess -= cut;
+        const cut = roundQty(Math.min(b.qty, excess));
+        b.qty = roundQty(b.qty - cut);
+        excess = roundQty(excess - cut);
       }
-      batches = batches.filter(b => b.qty > 0);
+      batches = batches.filter(b => b.qty > 0.0005);
     }
     p.batches = sortBatchesFEFO(batches);
-    p.stock = p.batches.reduce((s, b) => s + b.qty, 0);
+    p.stock = roundQty(p.batches.reduce((s, b) => s + b.qty, 0));
     return p.batches;
   }
 
@@ -432,14 +441,15 @@ const Utils = (() => {
     let sellableQty = 0, expiredQty = 0, expiringQty = 0, expiringVerySoonQty = 0, nearingQty = 0, safeQty = 0;
     const enriched = batches.map(b => {
       const st = batchShelfStatus(b.expirationDate, refDate);
-      if (st.key === 'expired') expiredQty += b.qty;
+      const q = roundQty(b.qty);
+      if (st.key === 'expired') expiredQty = roundQty(expiredQty + q);
       else {
-        sellableQty += b.qty;
-        if (st.key === 'very-soon') { expiringQty += b.qty; expiringVerySoonQty += b.qty; }
-        else if (st.key === 'nearing') { expiringQty += b.qty; nearingQty += b.qty; }
-        else safeQty += b.qty;
+        sellableQty = roundQty(sellableQty + q);
+        if (st.key === 'very-soon') { expiringQty = roundQty(expiringQty + q); expiringVerySoonQty = roundQty(expiringVerySoonQty + q); }
+        else if (st.key === 'nearing') { expiringQty = roundQty(expiringQty + q); nearingQty = roundQty(nearingQty + q); }
+        else safeQty = roundQty(safeQty + q);
       }
-      return { ...b, status: st };
+      return { ...b, qty: q, status: st };
     });
 
     const earliestBatch = enriched[0] || null;
@@ -450,7 +460,7 @@ const Utils = (() => {
 
     return {
       batches: enriched,
-      totalQty: sellableQty + expiredQty,
+      totalQty: roundQty(sellableQty + expiredQty),
       sellableQty,
       expiredQty,
       expiringQty,
@@ -464,22 +474,24 @@ const Utils = (() => {
     };
   }
 
-  /** Quantity that can legally be sold in POS (excludes expired batches). */
+  /** Quantity that can legally be used or sold (excludes expired batches). */
   function sellableStock(p, refDate = new Date()) {
     if (!p) return 0;
-    if (Array.isArray(p.batches)) return productShelfSummary(p, refDate).sellableQty;
-    return Math.max(0, Number(p.stock) || 0);
+    if (Array.isArray(p.batches) && (p.isIngredient || String(p.id || '').startsWith('ING-') || p.batches.length > 0)) {
+      return productShelfSummary(p, refDate).sellableQty;
+    }
+    return Math.max(0, roundQty(Number(p.stock) || 0));
   }
 
   /**
    * Deducts `qty` from `product.batches` in FEFO order.
-   * When `allowExpired` is false (e.g. POS sale), expired batches are skipped and cannot be sold.
+   * When `allowExpired` is false (e.g. recipe production), expired batches are skipped and cannot be used.
    * When `batchId` is provided, deducts specifically from that batch first.
    * Mutates `product.batches` and `product.stock`, and returns `{ deducted, allocations: [{batchId, expirationDate, qty}] }`.
    */
   function deductBatchesFEFO(product, qty, { allowExpired = false, batchId = '', refDate = new Date() } = {}) {
     ensureProductBatches(product, refDate);
-    let remaining = Math.round(Number(qty) || 0);
+    let remaining = roundQty(Number(qty) || 0);
     if (remaining <= 0) return { deducted: 0, allocations: [] };
 
     const ordered = sortBatchesFEFO(product.batches);
@@ -493,31 +505,34 @@ const Utils = (() => {
 
     const allocations = [];
     for (const b of ordered) {
-      if (remaining <= 0) break;
-      if (b.qty <= 0) continue;
+      if (remaining <= 0.0005) break;
+      if (b.qty <= 0.0005) continue;
       if (!allowExpired && batchShelfStatus(b.expirationDate, refDate).key === 'expired') continue;
-      const take = Math.min(b.qty, remaining);
-      b.qty -= take;
-      remaining -= take;
+      const take = roundQty(Math.min(b.qty, remaining));
+      b.qty = roundQty(b.qty - take);
+      remaining = roundQty(remaining - take);
       allocations.push({ batchId: b.id, expirationDate: b.expirationDate || '', qty: take });
     }
 
-    if (remaining > 0) {
+    if (remaining > 0.0005) {
       throw new Error(allowExpired
         ? `Insufficient stock for "${product.name}".`
-        : `Cannot sell expired stock for "${product.name}". Only ${sellableStock(product, refDate)} non-expired ${product.unit} available.`);
+        : `Cannot use expired stock for "${product.name}". Only ${num(sellableStock(product, refDate))} non-expired ${product.unit} available.`);
     }
 
-    product.batches = sortBatchesFEFO(ordered.filter(b => b.qty > 0));
-    product.stock = product.batches.reduce((s, b) => s + b.qty, 0);
-    return { deducted: qty, allocations };
+    product.batches = sortBatchesFEFO(ordered.filter(b => b.qty > 0.0005));
+    product.stock = roundQty(product.batches.reduce((s, b) => s + b.qty, 0));
+    return { deducted: roundQty(qty), allocations };
   }
 
   /* ---------- Inventory status ---------- */
   function stockStatus(p) {
-    const s = Number(p.stock) || 0;
+    if (!p) return { key: 'out', label: 'Out of Stock', cls: 'danger' };
+    const isIng = Boolean(p.isIngredient || String(p.id || '').startsWith('ING-'));
+    const total = Number(p.stock) || 0;
+    const s = isIng ? sellableStock(p) : total;
     const r = Number(p.reorderLevel) || 0;
-    if (s <= 0) return { key: 'out', label: 'Out of Stock', cls: 'danger' };
+    if (s <= 0) return { key: 'out', label: isIng && total > 0 ? 'Out (Expired)' : 'Out of Stock', cls: 'danger' };
     if (s <= r) return { key: 'low', label: 'Low Stock', cls: 'warning' };
     return { key: 'in', label: 'In Stock', cls: 'success' };
   }
@@ -607,12 +622,12 @@ const Utils = (() => {
   const palette = ['#16a34a', '#2563eb', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#ec4899', '#84cc16', '#f97316', '#64748b'];
 
   return {
-    pad, esc, round2, money, num, initials, currencySymbol,
+    pad, esc, round2, roundQty, money, num, initials, currencySymbol,
     dateKey, compactDate, parseDate, startOfDay, endOfDay, addDays, startOfWeek, startOfMonth,
     fmtDate, fmtDateTime, fmtShort, inDateRange, relativeTime,
-    nextId, isEmail, isPhone, isMoney, isWholeNumber,
+    nextId, isEmail, isPhone, isMoney, isNonNegNumber, isPosQty, isWholeNumber,
     toast, modal, confirm, formData, showErrors, clearErrors,
-    download, toCSV, exportCSV, stamp, readImage, print,
+    download, toCSV, exportCSV, stamp, readImage, readImageFile: readImage, print,
     expiryThresholds, daysUntilExpiry, batchShelfStatus, shelfBadge,
     sortBatchesFEFO, ensureProductBatches, productShelfSummary, sellableStock, deductBatchesFEFO,
     stockStatus, stockBadge, FALLBACK_FOOD_IMAGE, FALLBACK_INGREDIENT_IMAGE, fallbackImageFor, productImageSrc, productThumb,
@@ -702,7 +717,7 @@ const Stats = {
       if (!prev || t.date > prev) allLastSold.set(i.productId, t.date);
     }));
 
-    const rows = products.filter(p => p.status === 'active').map(p => {
+    const rows = products.filter(p => p.status === 'active' && Number(p.stock) > 0).map(p => {
       const s = soldMap.get(p.id) || { qty: 0, revenue: 0, cost: 0, profit: 0, txns: 0 };
       const lastSold = s.lastSold || allLastSold.get(p.id) || '';
       const totalUnits = p.stock + s.qty;

@@ -69,37 +69,52 @@ const Dashboard = {
     const last = Prefs.get('lastBackup');
     const needBackup = Auth.can('settings') && (!last || (Date.now() - new Date(last).getTime()) / 86400000 >= 7);
     const th = Utils.expiryThresholds();
+    const allTimeTotals = Stats.totals(this.txns);
+    const expBatchCount = expBatches.filter(b => b.status.key === 'expired').length;
+    const verySoonBatchCount = expBatches.filter(b => b.status.key === 'very-soon').length;
+    const nearBatchCount = expBatches.filter(b => b.status.key === 'nearing').length;
+    const canSeeSales = Auth.isAdmin() || Auth.can('sales');
+    const subEl = document.getElementById('page-subtitle');
+    if (subEl) {
+      subEl.textContent = canSeeSales
+        ? "Overview of today's sales, shelf-life alerts, sales trends and inventory performance"
+        : 'Overview of kitchen menu servings, raw ingredient shelf-life alerts and stock levels';
+    }
+    const colCls = canSeeSales ? 'col-6 col-md-4 col-xl-2' : 'col-6 col-xl-3';
 
     el.innerHTML = `
       ${needBackup ? `<div class="alert alert-soft-info d-flex align-items-center gap-2 mb-3"><i class="bi bi-cloud-arrow-down fs-5"></i>
         <div class="flex-grow-1">Your records are stored only in this browser. ${last ? `Last backup: ${Utils.fmtDateTime(last)}.` : 'You have not made a backup yet.'}</div>
         <a href="#/settings" class="btn btn-sm btn-outline-primary">Back up now</a></div>` : ''}
 
-      ${Auth.can('inventory') && (expiredUnits > 0 || verySoonUnits > 0) && Prefs.get('expiryAlerts') !== false ? `
-      <div class="alert ${expiredUnits > 0 ? 'alert-soft-danger' : 'alert-soft-orange'} d-flex flex-wrap align-items-center gap-2 mb-3">
-        <i class="bi bi-${expiredUnits > 0 ? 'calendar-x' : 'hourglass-bottom'} fs-5"></i>
+      ${Auth.can('inventory') && (expBatchCount > 0 || verySoonBatchCount > 0) && Prefs.get('expiryAlerts') !== false ? `
+      <div class="alert ${expBatchCount > 0 ? 'alert-soft-danger' : 'alert-soft-orange'} d-flex flex-wrap align-items-center gap-2 mb-3">
+        <i class="bi bi-${expBatchCount > 0 ? 'calendar-x' : 'hourglass-bottom'} fs-5"></i>
         <div class="flex-grow-1 small">
           <strong>Ingredient Expiration Alert:</strong>
-          ${expiredUnits > 0 ? `<span class="fw-semibold">${Utils.num(expiredUnits)} ingredient unit(s) expired</span>` : ''}
-          ${expiredUnits > 0 && verySoonUnits > 0 ? ' · ' : ''}
-          ${verySoonUnits > 0 ? `<span class="fw-semibold">${Utils.num(verySoonUnits)} unit(s) expiring within ${th.verySoon} day(s)</span>` : ''}
-          ${nearingUnits > 0 ? ` · <span>${Utils.num(nearingUnits)} unit(s) nearing expiration (≤${th.near}d)</span>` : ''}.
+          ${expBatchCount > 0 ? `<span class="fw-semibold">${Utils.num(expBatchCount)} ingredient batch(es) expired</span>` : ''}
+          ${expBatchCount > 0 && verySoonBatchCount > 0 ? ' · ' : ''}
+          ${verySoonBatchCount > 0 ? `<span class="fw-semibold">${Utils.num(verySoonBatchCount)} batch(es) expiring within ${th.verySoon} day(s)</span>` : ''}
+          ${nearBatchCount > 0 ? ` · <span>${Utils.num(nearBatchCount)} batch(es) nearing expiration (≤${th.near}d)</span>` : ''}.
           FEFO (First Expired, First Out) is active for kitchen inventory batches.
         </div>
-        <a href="#/inventory" class="btn btn-sm ${expiredUnits > 0 ? 'btn-danger' : 'btn-outline-dark'}" id="dash-open-expiring">
+        <a href="#/inventory" class="btn btn-sm ${expBatchCount > 0 ? 'btn-danger' : 'btn-outline-dark'}" id="dash-open-expiring">
           <i class="bi bi-hourglass-split me-1"></i>Review Batches
         </a>
       </div>` : ''}
 
       <div class="row g-3 mb-3">
-        <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'cash-coin', tone: 'green', label: "Today's Sales", value: Utils.money(today.revenue), sub: changeHtml })}</div>
-        <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'receipt', tone: 'blue', label: 'Total Transactions', value: Utils.num(this.txns.length), sub: `${today.count} today · Avg ${Utils.money(today.avgOrder)}` })}</div>
-        <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'box-seam', tone: 'purple', label: 'Menu Products', value: Utils.num(menuProducts.length), sub: `${active.length} active on POS` })}</div>
-        <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'check2-circle', tone: 'teal', label: 'Raw Ingredients', value: Utils.num(activeIngredients.length), sub: `${status.in} in stock` })}</div>
-        <div class="col-6 col-md-4 col-xl-2">${Auth.can('inventory') ? `<a href="#/inventory" class="text-decoration-none text-reset">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: Utils.num(status.low), sub: 'At or below reorder level' })}</a>` : Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: Utils.num(status.low), sub: 'At or below reorder level' })}</div>
-        <div class="col-6 col-md-4 col-xl-2">${Auth.can('inventory') ? `<a href="#/inventory" class="text-decoration-none text-reset">${Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: Utils.num(status.out), sub: 'Needs restocking' })}</a>` : Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: Utils.num(status.out), sub: 'Needs restocking' })}</div>
+        ${canSeeSales ? `
+          <div class="${colCls}">${Utils.statCard({ icon: 'cash-coin', tone: 'green', label: "Today's Sales", value: Utils.money(today.revenue), sub: changeHtml })}</div>
+          <div class="${colCls}">${Utils.statCard({ icon: 'receipt', tone: 'blue', label: 'Total Transactions', value: Utils.num(this.txns.length), sub: `Avg ${Utils.money(allTimeTotals.avgOrder)} · ${today.count} today` })}</div>
+        ` : ''}
+        <div class="${colCls}">${Utils.statCard({ icon: 'box-seam', tone: 'purple', label: 'Menu Products', value: Utils.num(menuProducts.length), sub: `${active.length} active on menu` })}</div>
+        <div class="${colCls}">${Utils.statCard({ icon: 'check2-circle', tone: 'teal', label: 'Ingredients & Supplies', value: Utils.num(activeIngredients.length), sub: `${status.in} in usable stock` })}</div>
+        <div class="${colCls}">${Auth.can('inventory') ? `<a href="#/inventory" class="text-decoration-none text-reset">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: Utils.num(status.low), sub: 'Usable at/below reorder' })}</a>` : Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: Utils.num(status.low), sub: 'Usable at/below reorder' })}</div>
+        <div class="${colCls}">${Auth.can('inventory') ? `<a href="#/inventory" class="text-decoration-none text-reset">${Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: Utils.num(status.out), sub: 'Zero usable stock' })}</a>` : Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: Utils.num(status.out), sub: 'Zero usable stock' })}</div>
       </div>
 
+      ${canSeeSales ? `
       <!-- Date Filter & Period Comparison Bar -->
       <div class="card mb-3">
         <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2 border-bottom">
@@ -165,7 +180,7 @@ const Dashboard = {
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
               <span>Best-Sellers Ranking <span class="small text-muted fw-normal" id="best-sort-label">(ranked by quantity sold)</span></span>
-              <a href="#/reports" class="btn btn-sm btn-soft">Full Report</a>
+              ${Auth.can('reports') ? '<a href="#/reports" class="btn btn-sm btn-soft">Full Report</a>' : ''}
             </div>
             <div class="table-wrap"><table class="table table-sm">
               <thead><tr><th>#</th><th>Product</th><th class="text-end">Qty Sold</th><th class="text-end">Revenue</th><th class="text-end">Share</th></tr></thead>
@@ -181,10 +196,9 @@ const Dashboard = {
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
               <span><i class="bi bi-hourglass-split text-warning me-1"></i>Expiration &amp; Shelf-Life Alerts</span>
               <div class="d-flex flex-wrap gap-1 align-items-center">
-                <span class="badge badge-soft-danger" title="Expired units">${Utils.num(expiredUnits)} Expired</span>
-                <span class="badge badge-soft-orange" title="Expiring very soon">${Utils.num(verySoonUnits)} Very Soon</span>
-                <span class="badge badge-soft-warning" title="Nearing expiration">${Utils.num(nearingUnits)} Nearing</span>
-                <span class="badge badge-soft-success" title="Safe units">${Utils.num(safeUnits)} Safe</span>
+                <span class="badge badge-soft-danger" title="Expired batches">${Utils.num(expBatchCount)} Expired</span>
+                <span class="badge badge-soft-orange" title="Expiring very soon batches">${Utils.num(verySoonBatchCount)} Very Soon</span>
+                <span class="badge badge-soft-warning" title="Nearing expiration batches">${Utils.num(nearBatchCount)} Nearing</span>
                 ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft ms-1" id="dash-manage-expiry">Batches</a>' : ''}
               </div>
             </div>
@@ -199,8 +213,8 @@ const Dashboard = {
         <div class="col-xl-6">
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
-              <span><i class="bi bi-turtle text-secondary me-1"></i>Slow-Moving Products <span class="small text-muted fw-normal">(selected range)</span></span>
-              <a href="#/reports" class="btn btn-sm btn-soft">Analyze</a>
+              <span><i class="bi bi-graph-down-arrow text-secondary me-1"></i>Slow-Moving Products <span class="small text-muted fw-normal">(selected range)</span></span>
+              ${Auth.can('reports') ? '<a href="#/reports" class="btn btn-sm btn-soft">Analyze</a>' : ''}
             </div>
             <div class="table-wrap">
               <table class="table table-sm table-hover">
@@ -217,53 +231,90 @@ const Dashboard = {
             ${Auth.can('sales') ? '<a href="#/sales" class="btn btn-sm btn-soft">Open POS</a>' : ''}</div>
           <div class="table-wrap"><table class="table table-sm table-hover"><thead><tr><th>Transaction</th><th>Date & Time</th><th class="text-end">Items</th><th class="text-end">Total</th></tr></thead>
           <tbody>${this.recentRows()}</tbody></table></div></div></div>
-        <div class="col-xl-5"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center">Low Stock Ingredients
+        <div class="col-xl-5"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center">Low / Expired Ingredients
             ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft">Manage</a>' : ''}</div>
-          <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Ingredient</th><th class="text-end">Stock</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
+          <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Ingredient</th><th class="text-end">Usable</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
           <tbody>${this.lowRows()}</tbody></table></div></div></div>
-      </div>`;
+      </div>` : `
+      <!-- Kitchen & Inventory Overview (Staff without Sales Access) -->
+      <div class="row g-3 mb-3">
+        <div class="col-xl-4"><div class="card h-100"><div class="card-header">Inventory Status</div>
+          <div class="card-body"><div class="chart-box" id="inv-chart-box"><canvas id="chart-inventory"></canvas></div></div></div></div>
+        <div class="col-xl-8">
+          <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span><i class="bi bi-hourglass-split text-warning me-1"></i>Expiration &amp; Shelf-Life Alerts</span>
+              <div class="d-flex flex-wrap gap-1 align-items-center">
+                <span class="badge badge-soft-danger" title="Expired batches">${Utils.num(expBatchCount)} Expired</span>
+                <span class="badge badge-soft-orange" title="Expiring very soon batches">${Utils.num(verySoonBatchCount)} Very Soon</span>
+                <span class="badge badge-soft-warning" title="Nearing expiration batches">${Utils.num(nearBatchCount)} Nearing</span>
+                ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft ms-1" id="dash-manage-expiry">Batches</a>' : ''}
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table table-sm table-hover">
+                <thead><tr><th>Ingredient &amp; Batch</th><th>Expiration</th><th class="text-end">Qty</th><th>Shelf-Life Status</th></tr></thead>
+                <tbody>${this.expirationRows(expBatches)}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-xl-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center">Low / Expired Ingredients
+            ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft">Manage</a>' : ''}</div>
+          <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Ingredient</th><th class="text-end">Usable</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
+          <tbody>${this.lowRows()}</tbody></table></div></div></div>
+        <div class="col-xl-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center">Menu Servings Status
+            ${Auth.can('products') ? '<a href="#/products" class="btn btn-sm btn-soft">Make Servings</a>' : ''}</div>
+          <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Menu Item</th><th class="text-end">Available</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
+          <tbody>${this.menuPrepRows(catMap)}</tbody></table></div></div></div>
+      </div>`}`;
 
     const openExp = el.querySelector('#dash-open-expiring');
-    if (openExp) openExp.addEventListener('click', () => { Inventory.view = 'expiring'; });
+    if (openExp) openExp.addEventListener('click', () => { Inventory.bstate.filter = 'attention'; Inventory.view = 'expiring'; });
     const manageExp = el.querySelector('#dash-manage-expiry');
-    if (manageExp) manageExp.addEventListener('click', () => { Inventory.view = 'expiring'; });
+    if (manageExp) manageExp.addEventListener('click', () => { Inventory.bstate.filter = 'attention'; Inventory.view = 'expiring'; });
 
-    const sel = el.querySelector('#dash-range');
-    sel.value = range;
-    const from = el.querySelector('#dash-from'), to = el.querySelector('#dash-to');
-    to.value = Utils.dateKey(now);
-    from.value = Utils.dateKey(Utils.addDays(now, -13));
-    sel.addEventListener('change', () => {
-      Prefs.set('dashboardRange', sel.value);
-      el.querySelector('#dash-custom').classList.toggle('d-none', sel.value !== 'custom');
-      this.renderRangeCharts();
-    });
-    [from, to].forEach(i => i.addEventListener('change', () => this.renderRangeCharts()));
-
-    el.querySelector('#dash-trend-mode').addEventListener('click', e => {
-      const b = e.target.closest('[data-tmode]');
-      if (!b) return;
-      this.trendMode = b.dataset.tmode;
-      el.querySelectorAll('#dash-trend-mode .btn').forEach(x => {
-        x.classList.toggle('btn-primary', x === b);
-        x.classList.toggle('btn-light', x !== b);
+    if (canSeeSales) {
+      const sel = el.querySelector('#dash-range');
+      sel.value = range;
+      const from = el.querySelector('#dash-from'), to = el.querySelector('#dash-to');
+      to.value = Utils.dateKey(now);
+      from.value = Utils.dateKey(Utils.addDays(now, -13));
+      sel.addEventListener('change', () => {
+        Prefs.set('dashboardRange', sel.value);
+        el.querySelector('#dash-custom').classList.toggle('d-none', sel.value !== 'custom');
+        this.renderRangeCharts();
       });
-      this.renderRangeCharts();
-    });
+      [from, to].forEach(i => i.addEventListener('change', () => this.renderRangeCharts()));
 
-    el.querySelector('#dash-best-sort').addEventListener('click', e => {
-      const b = e.target.closest('[data-bsort]');
-      if (!b) return;
-      this.bestSort = b.dataset.bsort;
-      el.querySelectorAll('#dash-best-sort .btn').forEach(x => {
-        x.classList.toggle('btn-primary', x === b);
-        x.classList.toggle('btn-light', x !== b);
+      el.querySelector('#dash-trend-mode').addEventListener('click', e => {
+        const b = e.target.closest('[data-tmode]');
+        if (!b) return;
+        this.trendMode = b.dataset.tmode;
+        el.querySelectorAll('#dash-trend-mode .btn').forEach(x => {
+          x.classList.toggle('btn-primary', x === b);
+          x.classList.toggle('btn-light', x !== b);
+        });
+        this.renderRangeCharts();
       });
-      this.renderRangeCharts();
-    });
+
+      el.querySelector('#dash-best-sort').addEventListener('click', e => {
+        const b = e.target.closest('[data-bsort]');
+        if (!b) return;
+        this.bestSort = b.dataset.bsort;
+        el.querySelectorAll('#dash-best-sort .btn').forEach(x => {
+          x.classList.toggle('btn-primary', x === b);
+          x.classList.toggle('btn-light', x !== b);
+        });
+        this.renderRangeCharts();
+      });
+    }
 
     this.renderStaticCharts(status);
-    this.renderRangeCharts();
+    if (canSeeSales) this.renderRangeCharts();
   },
 
   expirationRows(expBatches) {
@@ -301,33 +352,57 @@ const Dashboard = {
   lowRows() {
     const source = (this.ingredients && this.ingredients.length) ? this.ingredients : this.products;
     const list = source.filter(p => p.status === 'active' && Utils.stockStatus(p).key !== 'in')
-      .sort((a, b) => a.stock - b.stock).slice(0, 8);
+      .sort((a, b) => Utils.sellableStock(a) - Utils.sellableStock(b)).slice(0, 8);
     if (!list.length) return Utils.emptyRow(4, 'check2-circle', 'Stock levels look good', 'No ingredients are at or below their reorder level.');
     return list.map(p => `<tr><td><div class="cell-title small">${Utils.esc(p.name)}</div><div class="cell-sub">${Utils.esc(p.id)}</div></td>
-      <td class="text-end">${Utils.num(p.stock)} <span class="cell-sub">${Utils.esc(p.unit)}</span></td><td class="text-end">${p.reorderLevel}</td><td>${Utils.stockBadge(p)}</td></tr>`).join('');
+      <td class="text-end">${Utils.num(Utils.sellableStock(p))} <span class="cell-sub">${Utils.esc(p.unit)}</span></td><td class="text-end">${p.reorderLevel}</td><td>${Utils.stockBadge(p)}</td></tr>`).join('');
+  },
+
+  menuPrepRows(catMap) {
+    const list = (this.products || []).filter(p => p.status === 'active')
+      .sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0) || a.name.localeCompare(b.name)).slice(0, 8);
+    if (!list.length) return Utils.emptyRow(4, 'box-seam', 'No active menu items', 'Active menu products will appear here.');
+    return list.map(p => `<tr>
+      <td><div class="cell-title small">${Utils.esc(p.name)}</div><div class="cell-sub">${Utils.esc((catMap && catMap.get(p.categoryId)) || p.id)}</div></td>
+      <td class="text-end fw-semibold">${Utils.num(p.stock)} <span class="cell-sub">${Utils.esc(p.unit)}</span></td>
+      <td class="text-end">${p.reorderLevel}</td>
+      <td>${Utils.stockBadge(p)}</td></tr>`).join('');
   },
 
   baseLineOptions(isMoney = true) {
     return {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => isMoney ? ' ' + Utils.money(c.parsed.y) : ' ' + c.parsed.y } } },
-      scales: { y: { beginAtZero: true, ticks: { callback: v => isMoney ? Utils.currencySymbol() + Utils.num(v) : v } }, x: { grid: { display: false } } }
+      scales: {
+        y: {
+          beginAtZero: true,
+          suggestedMax: isMoney ? 100 : 5,
+          ticks: { precision: 0, callback: v => isMoney ? Utils.currencySymbol() + Utils.num(v) : v }
+        },
+        x: { grid: { display: false } }
+      }
     };
   },
 
   renderStaticCharts(status) {
-    const weekly = Stats.byWeek(this.txns, 8);
-    Utils.chart(document.getElementById('chart-weekly'), {
-      type: 'bar',
-      data: { labels: weekly.map(w => Utils.fmtShort(w.start)), datasets: [{ data: weekly.map(w => w.revenue), backgroundColor: '#16a34a', borderRadius: 6, maxBarThickness: 36 }] },
-      options: { ...this.baseLineOptions(), plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => weekly[c[0].dataIndex].label, label: c => ' ' + Utils.money(c.parsed.y) + ` · ${weekly[c.dataIndex].count} txns` } } } }
-    });
-    const monthly = Stats.byMonth(this.txns, 12);
-    Utils.chart(document.getElementById('chart-monthly'), {
-      type: 'line',
-      data: { labels: monthly.map(m => m.label), datasets: [{ data: monthly.map(m => m.revenue), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .35, pointRadius: 3 }] },
-      options: this.baseLineOptions()
-    });
+    const weeklyEl = document.getElementById('chart-weekly');
+    if (weeklyEl) {
+      const weekly = Stats.byWeek(this.txns, 8);
+      Utils.chart(weeklyEl, {
+        type: 'bar',
+        data: { labels: weekly.map(w => Utils.fmtShort(w.start)), datasets: [{ data: weekly.map(w => w.revenue), backgroundColor: '#16a34a', borderRadius: 6, maxBarThickness: 36 }] },
+        options: { ...this.baseLineOptions(), plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => weekly[c[0].dataIndex].label, label: c => ' ' + Utils.money(c.parsed.y) + ` · ${weekly[c.dataIndex].count} txns` } } } }
+      });
+    }
+    const monthlyEl = document.getElementById('chart-monthly');
+    if (monthlyEl) {
+      const monthly = Stats.byMonth(this.txns, 12);
+      Utils.chart(monthlyEl, {
+        type: 'line',
+        data: { labels: monthly.map(m => m.label), datasets: [{ data: monthly.map(m => m.revenue), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .35, pointRadius: 3 }] },
+        options: this.baseLineOptions()
+      });
+    }
     const total = status.in + status.low + status.out;
     if (!total) {
       document.getElementById('inv-chart-box').innerHTML = Utils.emptyState('box', 'No active products', 'Add products to see inventory status.');

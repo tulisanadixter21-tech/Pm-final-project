@@ -12,29 +12,53 @@ const Reports = {
   state: { type: 'daily', preset: '30', from: '', to: '', search: '', category: '', bestSort: 'qty', page: 1 },
 
   TYPES: [
-    { key: 'daily', label: 'Daily Sales Report', icon: 'calendar-day', usesDate: true },
-    { key: 'weekly', label: 'Weekly Sales Report', icon: 'calendar-week', usesDate: true },
-    { key: 'monthly', label: 'Monthly Sales Report', icon: 'calendar-month', usesDate: true },
-    { key: 'transactions', label: 'Sales Transaction Report', icon: 'receipt', usesDate: true },
-    { key: 'product-sales', label: 'Product Sales Report', icon: 'bag-check', usesDate: true },
-    { key: 'best-sellers', label: 'Best-Selling Products', icon: 'trophy', usesDate: true },
-    { key: 'slow-movers', label: 'Slow-Moving Products', icon: 'turtle', usesDate: true },
-    { key: 'inventory', label: 'Inventory Report', icon: 'boxes', usesDate: false },
-    { key: 'low-stock', label: 'Low Stock Report', icon: 'exclamation-triangle', usesDate: false },
-    { key: 'expiration', label: 'Expiration & Shelf-Life', icon: 'hourglass-split', usesDate: false }
+    { key: 'daily', label: 'Daily Sales Report', icon: 'calendar-day', usesDate: true, requiresSales: true },
+    { key: 'weekly', label: 'Weekly Sales Report', icon: 'calendar-week', usesDate: true, requiresSales: true },
+    { key: 'monthly', label: 'Monthly Sales Report', icon: 'calendar-month', usesDate: true, requiresSales: true },
+    { key: 'transactions', label: 'Sales Transaction Report', icon: 'receipt', usesDate: true, requiresSales: true },
+    { key: 'product-sales', label: 'Product Sales Report', icon: 'bag-check', usesDate: true, requiresSales: true },
+    { key: 'best-sellers', label: 'Best-Selling Products', icon: 'trophy', usesDate: true, requiresSales: true },
+    { key: 'slow-movers', label: 'Slow-Moving Products', icon: 'graph-down-arrow', usesDate: true, requiresSales: true },
+    { key: 'inventory', label: 'Inventory Report', icon: 'boxes', usesDate: false, requiresSales: false },
+    { key: 'low-stock', label: 'Low Stock Report', icon: 'exclamation-triangle', usesDate: false, requiresSales: false },
+    { key: 'expiration', label: 'Expiration & Shelf-Life', icon: 'hourglass-split', usesDate: false, requiresSales: false },
+    { key: 'supplier-log', label: 'Supplier Stock Log', icon: 'truck', usesDate: true, requiresSales: false }
   ],
+
+  canSeeSales() {
+    return Auth.isAdmin() || Auth.can('sales');
+  },
+
+  allowedTypes() {
+    return this.TYPES.filter(t => !t.requiresSales || this.canSeeSales());
+  },
 
   async render(el) {
     if (typeof Prefs !== 'undefined' && typeof Prefs.syncProductImages === 'function') {
       await Prefs.syncProductImages();
     }
-    const [allProducts, categories, rawTxns] = await Promise.all([
-      DB.getAll('products'), DB.getAll('categories'), DB.getAll('transactions')
+    const showSales = this.canSeeSales();
+    const allowed = this.allowedTypes();
+    if (!allowed.some(t => t.key === this.state.type)) {
+      this.state.type = allowed[0].key;
+    }
+    const subEl = document.getElementById('page-subtitle');
+    if (subEl) {
+      subEl.textContent = showSales
+        ? 'Analyze sales trends, period comparisons, best-sellers, slow-moving products and shelf-life status'
+        : 'Analyze raw ingredient stock levels, low-stock alerts, batch shelf life and supplier restock logs';
+    }
+    const [allProducts, categories, rawTxns, movements, suppliers] = await Promise.all([
+      DB.getAll('products'), DB.getAll('categories'), DB.getAll('transactions'), DB.getAll('movements'), DB.getAll('suppliers')
     ]);
     this.menuProducts = allProducts.filter(p => !p.isIngredient && !String(p.id || '').startsWith('ING-'));
     this.ingredients = allProducts.filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'));
     this.products = this.menuProducts;
+    this.movements = movements.sort((a, b) => b.date.localeCompare(a.date));
+    this.suppliers = suppliers;
     const ingCats = (typeof Prefs !== 'undefined' && Array.isArray(Prefs.INGREDIENT_CATEGORIES)) ? Prefs.INGREDIENT_CATEGORIES : [];
+    this.menuCategories = [...categories].sort((a, b) => a.name.localeCompare(b.name));
+    this.ingCategories = [...ingCats].sort((a, b) => a.name.localeCompare(b.name));
     const catMap = new Map();
     [...categories, ...ingCats].forEach(c => { if (c && c.id) catMap.set(c.id, c); });
     this.categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -46,7 +70,7 @@ const Reports = {
       <div class="row g-3 mb-3" id="rep-kpis"></div>
 
       <!-- Sales Trends, Period Comparison & Peak Hours Panel -->
-      <div class="card mb-3" id="rep-trends-card">
+      <div class="card mb-3 ${showSales ? '' : 'd-none'}" id="rep-trends-card">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
           <span><i class="bi bi-graph-up-arrow text-primary me-1"></i>Sales Trends, Period Comparison &amp; Peak Activity</span>
           <span class="small text-muted fw-normal" id="rep-cmp-range"></span>
@@ -60,7 +84,7 @@ const Reports = {
       <div class="card mb-3">
         <div class="card-body">
           <div class="d-flex flex-wrap gap-1 mb-3" id="rep-tabs">
-            ${this.TYPES.map(t => `<button type="button" class="btn btn-sm ${this.state.type === t.key ? 'btn-primary' : 'btn-light'}" data-rtype="${t.key}">
+            ${allowed.map(t => `<button type="button" class="btn btn-sm ${this.state.type === t.key ? 'btn-primary' : 'btn-light'}" data-rtype="${t.key}">
               <i class="bi bi-${t.icon} me-1"></i>${t.label}</button>`).join('')}
           </div>
           <div class="toolbar">
@@ -102,7 +126,7 @@ const Reports = {
       </div>
 
       <!-- Best-Selling vs Slow-Moving Products Side-by-Side Analytics -->
-      <div class="row g-3" id="rep-bottom-analytics">
+      <div class="row g-3 ${showSales ? '' : 'd-none'}" id="rep-bottom-analytics">
         <div class="col-lg-6">
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -120,7 +144,7 @@ const Reports = {
         <div class="col-lg-6">
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
-              <span><i class="bi bi-turtle text-secondary me-1"></i>Slow-Moving Products</span>
+              <span><i class="bi bi-graph-down-arrow text-secondary me-1"></i>Slow-Moving Products</span>
               <span class="small text-muted fw-normal">Lowest turnover in selected period</span>
             </div>
             <div class="table-wrap">
@@ -237,29 +261,39 @@ const Reports = {
   },
 
   renderKPIs(txns) {
+    const showSales = this.canSeeSales();
+    const isIngReport = ['inventory', 'low-stock', 'expiration', 'supplier-log'].includes(this.state.type);
+    const ings = (isIngReport && this.state.category) ? this.ingredients.filter(p => p.categoryId === this.state.category) : this.ingredients;
+    let inStock = 0, low = 0, out = 0, invCost = 0, expBatches = 0;
+    ings.forEach(p => {
+      const st = Utils.stockStatus(p).key;
+      if (st === 'in') inStock++;
+      if (st === 'low') low++;
+      if (st === 'out') out++;
+      const shelf = Utils.productShelfSummary(p);
+      invCost += shelf.sellableQty * p.cost;
+      expBatches += shelf.batches.filter(b => b.status.key === 'expired').length;
+    });
+    if (!showSales) {
+      document.getElementById('rep-kpis').innerHTML = `
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'boxes', tone: 'teal', label: 'Raw Ingredients', value: Utils.num(ings.length), sub: `${inStock} in usable stock` })}</div>
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Usable Stock', value: Utils.num(low), sub: 'At or below reorder level' })}</div>
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'calendar-x', tone: 'red', label: 'Zero Usable / Exp Batches', value: `${out} / ${expBatches}`, sub: `${out} zero usable · ${expBatches} exp batch` })}</div>
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'box-seam', tone: 'gray', label: 'Usable Inv. Value', value: Utils.money(invCost), sub: 'Excludes expired batches' })}</div>`;
+      return;
+    }
     const [from, to] = this.dateBounds();
     const cmp = Stats.comparePeriods(this.txns, from, to);
     const tot = Stats.totals(txns);
     const bestByQty = Stats.productSales(txns, 'qty')[0];
     const bestByRev = Stats.productSales(txns, 'revenue')[0];
-    const ings = this.state.category ? this.ingredients.filter(p => p.categoryId === this.state.category) : this.ingredients;
-    let low = 0, out = 0, invCost = 0, expUnits = 0;
-    ings.forEach(p => {
-      const st = Utils.stockStatus(p).key;
-      if (st === 'low') low++;
-      if (st === 'out') out++;
-      invCost += p.stock * p.cost;
-      expUnits += Utils.productShelfSummary(p).expiredQty;
-    });
-    const menuRetail = (this.state.category ? this.menuProducts.filter(p => p.categoryId === this.state.category) : this.menuProducts)
-      .reduce((s, p) => s + p.stock * p.price, 0);
     document.getElementById('rep-kpis').innerHTML = `
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'cash-coin', tone: 'green', label: 'Total Sales Revenue', value: Utils.money(tot.revenue), sub: `Est. profit ${Utils.money(tot.profit)}` })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'receipt', tone: 'blue', label: 'Transactions & Avg', value: Utils.num(tot.count), sub: `Avg. order ${Utils.money(tot.avgOrder)}` })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'bag-check', tone: 'purple', label: 'Products Sold', value: Utils.num(tot.items), sub: this.fmtDeltaBadge(cmp.deltas.items) })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'trophy', tone: 'teal', label: 'Best-Seller (Qty)', value: bestByQty ? Utils.esc(bestByQty.name) : '—', sub: bestByQty ? `${Utils.num(bestByQty.qty)} sold · Top rev: ${Utils.esc(bestByRev.name)}` : 'No sales in range' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low / Out / Expired', value: `${low} / ${out} / ${expUnits}`, sub: `${low} low · ${out} out · ${expUnits} exp units` })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'box-seam', tone: 'gray', label: 'Inventory Value', value: Utils.money(invCost), sub: `Menu retail ${Utils.money(menuRetail)}` })}</div>`;
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low / Out / Exp Batches', value: `${low} / ${out} / ${expBatches}`, sub: `${low} low · ${out} out · ${expBatches} exp batch` })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'box-seam', tone: 'gray', label: 'Usable Inv. Value', value: Utils.money(invCost), sub: `${ings.length} ingredients & supplies` })}</div>`;
   },
 
   renderTrendsAndBottom(txns, from, to) {
@@ -368,15 +402,31 @@ const Reports = {
   },
 
   draw() {
-    const meta = this.TYPES.find(t => t.key === this.state.type);
+    const allowed = this.allowedTypes();
+    if (!allowed.some(t => t.key === this.state.type)) {
+      this.state.type = allowed[0].key;
+    }
+    const meta = allowed.find(t => t.key === this.state.type);
     document.getElementById('rep-date-controls').classList.toggle('d-none', !meta.usesDate);
     const bestSortWrap = document.getElementById('rep-best-sort-wrap');
     if (bestSortWrap) bestSortWrap.classList.toggle('d-none', this.state.type !== 'best-sellers');
 
+    const isIngReport = ['inventory', 'low-stock', 'expiration', 'supplier-log'].includes(this.state.type);
+    const activeCats = isIngReport ? (this.ingCategories || []) : (this.menuCategories || []);
+    const catSel = document.getElementById('rep-cat');
+    if (catSel) {
+      if (this.state.category && !activeCats.some(c => c.id === this.state.category)) {
+        this.state.category = '';
+      }
+      catSel.innerHTML = `<option value="">All ${isIngReport ? 'ingredient' : 'menu'} categories</option>` +
+        activeCats.map(c => `<option value="${c.id}">${Utils.esc(c.name)}</option>`).join('');
+      catSel.value = this.state.category;
+    }
+
     const txns = this.txnsInScope();
     const [from, to] = this.dateBounds();
     this.renderKPIs(txns);
-    this.renderTrendsAndBottom(txns, from, to);
+    if (this.canSeeSales()) this.renderTrendsAndBottom(txns, from, to);
 
     document.getElementById('rep-title').textContent = meta.label;
     document.getElementById('rep-range').textContent = meta.usesDate ? `(${Utils.fmtDate(from)} – ${Utils.fmtDate(to)})` : '(Current stock snapshot)';
@@ -407,7 +457,7 @@ const Reports = {
           { label: 'Gross Sales', value: r => Utils.money(r.gross), raw: r => r.gross, align: 'end' },
           { label: 'Discounts', value: r => Utils.money(r.discount), raw: r => r.discount, align: 'end' },
           { label: 'Sales Revenue (Net)', value: r => Utils.money(r.revenue), raw: r => r.revenue, align: 'end', bold: true },
-          { label: 'EstimatedProfit', value: r => Utils.money(r.profit), raw: r => r.profit, align: 'end' }
+          { label: 'Estimated Profit', value: r => Utils.money(r.profit), raw: r => r.profit, align: 'end' }
         ],
         rows,
         searchText: r => r.label,
@@ -601,34 +651,85 @@ const Reports = {
       };
     }
 
-    // Inventory & Low Stock reports (Raw Ingredients)
+    if (type === 'supplier-log') {
+      const a = from ? Utils.startOfDay(from) : null;
+      const b = to ? Utils.endOfDay(to) : null;
+      const ingMap = new Map(this.ingredients.map(i => [i.id, i]));
+      const rows = (this.movements || [])
+        .filter(mv => {
+          if (mv.type !== 'Stock In' || (!mv.supplierId && !mv.supplierName)) return false;
+          const d = new Date(mv.date);
+          if (a && d < a) return false;
+          if (b && d > b) return false;
+          const ing = ingMap.get(mv.productId);
+          if (catFilter && (!ing || ing.categoryId !== catFilter)) return false;
+          return true;
+        })
+        .map(mv => {
+          const ing = ingMap.get(mv.productId);
+          return {
+            ...mv,
+            supplierLabel: mv.supplierName || mv.supplierId || 'Unknown Supplier',
+            unit: ing ? ing.unit : 'unit'
+          };
+        });
+      const bySupplier = new Map();
+      rows.forEach(r => bySupplier.set(r.supplierLabel, (bySupplier.get(r.supplierLabel) || 0) + (Number(r.quantity) || 0)));
+      const chartEntries = [...bySupplier.entries()].sort((x, y) => y[1] - x[1]).slice(0, 10);
+      return {
+        columns: [
+          { label: 'Date & Time', value: r => Utils.fmtDateTime(r.date) },
+          { label: 'Supplier', key: 'supplierLabel', bold: true },
+          { label: 'Ingredient ID', key: 'productId', mono: true },
+          { label: 'Ingredient', key: 'productName', bold: true },
+          { label: 'Batch ID', key: 'batchId', mono: true },
+          { label: 'Qty Supplied', value: r => `+${Utils.num(r.quantity)} ${r.unit}`, raw: r => r.quantity, align: 'end', bold: true },
+          { label: 'Expiration Date', value: r => r.expirationDate ? Utils.fmtDate(r.expirationDate) : '—' },
+          { label: 'Reason / Notes', key: 'reason' },
+          { label: 'Recorded By', key: 'userName' }
+        ],
+        rows,
+        searchText: r => `${r.supplierLabel} ${r.supplierId} ${r.productId} ${r.productName} ${r.batchId} ${r.reason} ${r.userName}`,
+        chart: {
+          type: 'bar',
+          labels: chartEntries.map(e => e[0]),
+          datasets: [{ label: 'Total Units Supplied', data: chartEntries.map(e => e[1]), backgroundColor: '#16a34a', borderRadius: 6 }],
+          money: false
+        }
+      };
+    }
+
+    // Inventory & Low Stock reports (Raw Ingredients — expired stock excluded from usable stock)
     const list = this.ingredients
       .filter(p => (!catFilter || p.categoryId === catFilter) && (type !== 'low-stock' || Utils.stockStatus(p).key !== 'in'))
       .map(p => {
         const shelf = Utils.productShelfSummary(p);
         return {
           ...p, category: this.catName(p.categoryId, p),
+          usableStock: shelf.sellableQty,
+          expiredStock: shelf.expiredQty,
           statusLabel: Utils.stockStatus(p).label,
           shelfLabel: shelf.overallStatus.label,
           shelfHtml: Utils.shelfBadge(shelf.overallStatus),
-          shortfall: Math.max(0, p.reorderLevel - p.stock),
-          costValue: Utils.round2(p.stock * p.cost)
+          shortfall: Math.max(0, p.reorderLevel - shelf.sellableQty),
+          costValue: Utils.round2(shelf.sellableQty * p.cost)
         };
       })
-      .sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name));
+      .sort((a, b) => a.usableStock - b.usableStock || a.name.localeCompare(b.name));
 
     return {
       columns: [
         { label: 'Ingredient ID', key: 'id', mono: true },
         { label: 'Ingredient Name', key: 'name', bold: true },
         { label: 'Category', key: 'category' },
-        { label: 'Available Stock', value: r => `${Utils.num(r.stock)} ${r.unit}`, raw: r => r.stock, align: 'end', bold: true },
+        { label: 'Usable (Non-Expired)', value: r => `${Utils.num(r.usableStock)} ${r.unit}`, raw: r => r.usableStock, align: 'end', bold: true },
+        { label: 'Expired (Excluded)', value: r => `${Utils.num(r.expiredStock)} ${r.unit}`, raw: r => r.expiredStock, align: 'end' },
         { label: 'Reorder Level', key: 'reorderLevel', align: 'end' },
         ...(type === 'low-stock' ? [{ label: 'Shortfall', key: 'shortfall', align: 'end' }] : []),
         { label: 'Stock Status', html: r => Utils.stockBadge(r), value: r => r.statusLabel },
         { label: 'Shelf-Life Status', html: r => r.shelfHtml, value: r => r.shelfLabel },
         { label: 'Unit Cost', value: r => Utils.money(r.cost), raw: r => r.cost, align: 'end' },
-        { label: 'Inventory Value (Cost)', value: r => Utils.money(r.costValue), raw: r => r.costValue, align: 'end', bold: true }
+        { label: 'Usable Value (Cost)', value: r => Utils.money(r.costValue), raw: r => r.costValue, align: 'end', bold: true }
       ],
       rows: list,
       searchText: r => `${r.id} ${r.name} ${r.category} ${r.statusLabel} ${r.shelfLabel}`,
@@ -636,7 +737,7 @@ const Reports = {
         type: 'bar',
         labels: list.slice(0, 10).map(r => r.name),
         datasets: [
-          { label: 'Available Stock', data: list.slice(0, 10).map(r => r.stock), backgroundColor: '#16a34a', borderRadius: 6 },
+          { label: 'Usable (Non-Expired)', data: list.slice(0, 10).map(r => r.usableStock), backgroundColor: '#16a34a', borderRadius: 6 },
           { label: 'Reorder Level', data: list.slice(0, 10).map(r => r.reorderLevel), backgroundColor: '#f59e0b', borderRadius: 6 }
         ],
         money: false
@@ -707,16 +808,34 @@ const Reports = {
     const meta = this.TYPES.find(t => t.key === this.state.type);
     const canvas = document.getElementById('rep-chart');
     const chartImg = canvas ? `<div style="margin:10px 0;text-align:center"><img src="${canvas.toDataURL('image/png')}" alt="Report chart"></div>` : '';
-    const tot = Stats.totals(this.txnsInScope());
-    Utils.print(`<div class="print-report">
-      <h2>${Utils.esc(App.settings.businessName)} — ${Utils.esc(meta.label)}</h2>
-      <div>${Utils.esc(document.getElementById('rep-range').textContent)} · Printed ${Utils.fmtDateTime(new Date().toISOString())}</div>
-      <div class="cards">
+    const isIngReport = ['inventory', 'low-stock', 'expiration', 'supplier-log'].includes(this.state.type);
+    let summaryCards = '';
+    if (isIngReport) {
+      let usableVal = 0, expBatches = 0;
+      this.ingredients.forEach(p => {
+        const sh = Utils.productShelfSummary(p);
+        usableVal += sh.sellableQty * p.cost;
+        expBatches += sh.batches.filter(b => b.status.key === 'expired').length;
+      });
+      summaryCards = `<div class="cards">
+        <div><strong>Records Shown:</strong> ${Utils.num(rows.length)}</div>
+        <div><strong>Raw Ingredients:</strong> ${Utils.num(this.ingredients.length)}</div>
+        <div><strong>Usable Inv. Value:</strong> ${Utils.money(usableVal)}</div>
+        <div><strong>Expired Batches:</strong> ${Utils.num(expBatches)}</div>
+      </div>`;
+    } else {
+      const tot = Stats.totals(this.txnsInScope());
+      summaryCards = `<div class="cards">
         <div><strong>Sales Revenue:</strong> ${Utils.money(tot.revenue)}</div>
         <div><strong>Estimated Profit:</strong> ${Utils.money(tot.profit)}</div>
         <div><strong>Transactions:</strong> ${Utils.num(tot.count)} (Avg: ${Utils.money(tot.avgOrder)})</div>
         <div><strong>Products Sold:</strong> ${Utils.num(tot.items)}</div>
-      </div>
+      </div>`;
+    }
+    Utils.print(`<div class="print-report">
+      <h2>${Utils.esc(App.settings.businessName)} — ${Utils.esc(meta.label)}</h2>
+      <div>${Utils.esc(document.getElementById('rep-range').textContent)} · Printed ${Utils.fmtDateTime(new Date().toISOString())}</div>
+      ${summaryCards}
       ${chartImg}
       <table>
         <thead><tr>${spec.columns.map(c => `<th>${Utils.esc(c.label)}</th>`).join('')}</tr></thead>

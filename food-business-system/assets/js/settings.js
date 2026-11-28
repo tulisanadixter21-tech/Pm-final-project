@@ -12,7 +12,9 @@ const SettingsPage = {
   async render(el) {
     const s = App.settings;
     const p = Prefs.all();
-    const counts = await Promise.all(['products', 'categories', 'transactions', 'movements', 'customers', 'suppliers', 'users'].map(k => DB.count(k)));
+    const [allProds, txCount, movCount] = await Promise.all([DB.getAll('products'), DB.count('transactions'), DB.count('movements')]);
+    const menuCount = allProds.filter(x => !x.isIngredient && !String(x.id || '').startsWith('ING-')).length;
+    const ingCount = allProds.length - menuCount;
     const lastBackup = p.lastBackup ? Utils.fmtDateTime(p.lastBackup) : 'Never backed up';
 
     el.innerHTML = `
@@ -44,10 +46,10 @@ const SettingsPage = {
 
               <div class="col-sm-6"><label class="form-label required" for="set-low-stock">Default Low Stock Threshold</label>
                 <input type="number" class="form-control" id="set-low-stock" name="lowStockThreshold" min="0" step="1" value="${s.lowStockThreshold ?? 10}">
-                <div class="form-text">Default reorder level for newly created products.</div></div>
+                <div class="form-text">Default reorder level for newly created menu products.</div></div>
               <div class="col-sm-6 d-flex align-items-end">
                 <button type="button" class="btn btn-soft btn-sm mb-1" id="apply-threshold">
-                  <i class="bi bi-arrow-repeat me-1"></i>Apply threshold to all existing products
+                  <i class="bi bi-arrow-repeat me-1"></i>Apply threshold to menu products
                 </button>
               </div>
 
@@ -99,11 +101,12 @@ const SettingsPage = {
           <div class="card">
             <div class="card-header"><i class="bi bi-shield-check me-2"></i>Backup &amp; Restore (JSON)</div>
             <div class="card-body">
-              <p class="small text-muted mb-3">A JSON backup contains all products, categories, transactions, inventory movements, customers, suppliers, user accounts and settings.</p>
+              <p class="small text-muted mb-3">A JSON backup contains all menu products, raw ingredients, categories, sales transactions, inventory movements, suppliers, user accounts and settings.</p>
               <div class="row g-2 text-center mb-3 small">
-                <div class="col-4"><div class="p-2 border rounded-3"><div class="fw-bold">${counts[0]}</div><div class="text-muted">Products</div></div></div>
-                <div class="col-4"><div class="p-2 border rounded-3"><div class="fw-bold">${counts[2]}</div><div class="text-muted">Sales</div></div></div>
-                <div class="col-4"><div class="p-2 border rounded-3"><div class="fw-bold">${counts[3]}</div><div class="text-muted">Movements</div></div></div>
+                <div class="col-3"><div class="p-2 border rounded-3"><div class="fw-bold">${menuCount}</div><div class="text-muted">Menu</div></div></div>
+                <div class="col-3"><div class="p-2 border rounded-3"><div class="fw-bold">${ingCount}</div><div class="text-muted">Ingredients</div></div></div>
+                <div class="col-3"><div class="p-2 border rounded-3"><div class="fw-bold">${txCount}</div><div class="text-muted">Sales</div></div></div>
+                <div class="col-3"><div class="p-2 border rounded-3"><div class="fw-bold">${movCount}</div><div class="text-muted">Movements</div></div></div>
               </div>
               <div class="d-grid gap-2">
                 <button class="btn btn-primary" id="btn-backup"><i class="bi bi-download me-1"></i>Export Full JSON Backup</button>
@@ -134,7 +137,7 @@ const SettingsPage = {
           <div class="card border-danger-subtle">
             <div class="card-header text-danger"><i class="bi bi-exclamation-octagon me-2"></i>Reset Demo Data</div>
             <div class="card-body">
-              <p class="small text-muted mb-3">Replaces all current records with a fresh set of sample food products, inventory, customers, suppliers, staff accounts and transactions.</p>
+              <p class="small text-muted mb-3">Replaces all current records with a fresh starting set of menu products, raw ingredients, suppliers, and staff accounts.</p>
               <button class="btn btn-outline-danger w-100" id="btn-reset"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Sample Demo Data</button>
             </div>
           </div>
@@ -184,24 +187,28 @@ const SettingsPage = {
       } catch (err) { Utils.toast(DB.friendlyError(err), 'danger'); }
     });
 
-    // Apply threshold to all products
+    // Apply threshold to menu products only (does not overwrite raw ingredient thresholds)
     el.querySelector('#apply-threshold').addEventListener('click', async () => {
       const val = parseInt(form.lowStockThreshold.value, 10);
       if (isNaN(val) || val < 0) { Utils.toast('Enter a valid threshold first.', 'warning'); return; }
       const ok = await Utils.confirm({
-        title: 'Update reorder level on all products',
-        confirmText: 'Update All Products',
-        message: `Set the reorder level of all existing products to <strong>${val}</strong>?`
+        title: 'Update reorder level on menu products',
+        confirmText: 'Update Menu Products',
+        message: `Set the reorder level of all existing finished menu products to <strong>${val}</strong>? (Raw ingredient reorder thresholds in Inventory will not be changed.)`
       });
       if (!ok) return;
       try {
         await DB.run(['products'], 'readwrite', async tx => {
           const ps = tx.objectStore('products');
           const all = await DB.req(ps.getAll());
-          for (const p of all) { p.reorderLevel = val; await DB.req(ps.put(p)); }
+          for (const p of all) {
+            if (p.isIngredient || String(p.id || '').startsWith('ING-')) continue;
+            p.reorderLevel = val;
+            await DB.req(ps.put(p));
+          }
         });
         await App.dataChanged();
-        Utils.toast(`Reorder level set to ${val} for all products.`);
+        Utils.toast(`Reorder level set to ${val} for all menu products.`);
       } catch (err) { Utils.toast(DB.friendlyError(err), 'danger'); }
     });
 
@@ -221,7 +228,6 @@ const SettingsPage = {
       if (k === 'batches') Inventory.exportBatchesCSV();
       if (k === 'movements') Inventory.exportMovementsCSV();
       if (k === 'sales') Sales.exportCSV();
-      if (k === 'customers') Customers.exportCSV();
       if (k === 'suppliers') Suppliers.exportCSV();
     }));
 
@@ -257,7 +263,8 @@ const SettingsPage = {
       throw new Error('Unsupported backup version.');
     }
     const d = payload.data;
-    const requiredStores = ['products', 'categories', 'transactions', 'movements', 'customers', 'suppliers', 'users', 'settings'];
+    if (!Array.isArray(d.customers)) d.customers = [];
+    const requiredStores = ['products', 'categories', 'transactions', 'movements', 'suppliers', 'users', 'settings'];
     for (const name of requiredStores) {
       if (!Array.isArray(d[name])) throw new Error(`Backup is missing the "${name}" store.`);
       const key = DB.STORES[name];
@@ -288,7 +295,7 @@ const SettingsPage = {
     const ok = await Utils.confirm({
       title: 'Restore backup', danger: true, confirmText: 'Replace Data & Restore',
       message: `Replace all current application data with backup from <strong>${Utils.fmtDateTime(payload.createdAt)}</strong>?<br>
-        <div class="small text-muted mt-2">Contains ${d.products.length} products, ${d.transactions.length} transactions, ${d.movements.length} movements, ${d.customers.length} customers, ${d.suppliers.length} suppliers and ${d.users.length} users.</div>`
+        <div class="small text-muted mt-2">Contains ${d.products.length} items, ${d.transactions.length} transactions, ${d.movements.length} movements, ${d.suppliers.length} suppliers and ${d.users.length} users.</div>`
     });
     if (!ok) return;
     try {
@@ -316,13 +323,16 @@ const SettingsPage = {
       danger: true,
       confirmText: 'Reset Everything',
       requireText: 'RESET',
-      message: 'This will permanently erase all current products, inventory movements, sales transactions, customers, suppliers, users and settings, and reload the default sample data.'
+      message: 'This will permanently erase all current menu products, raw ingredients, inventory movements, sales transactions, suppliers, users and settings, and reload the default starting data.'
     });
     if (!ok) return;
     try {
       const fresh = SampleData.build(new Date());
       await DB.replaceAll(fresh);
       Prefs.reset();
+      if (typeof Prefs !== 'undefined' && typeof Prefs.syncProductImages === 'function') {
+        await Prefs.syncProductImages();
+      }
       await App.loadSettings();
       const admin = fresh.users.find(u => u.role === 'admin');
       Auth.user = admin;

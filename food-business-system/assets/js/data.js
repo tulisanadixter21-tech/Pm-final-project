@@ -108,18 +108,20 @@ const SampleData = {
     const stock = Math.max(0, Number(p.stock) || 0);
     if (stock <= 0) return [];
 
-    // Custom realistic batch splits for perishable food items
+    // Custom realistic batch splits for perishable raw kitchen ingredients
     const presets = {
-      P001: [{ daysRec: -5, daysExp: 2, ratio: 0.35, note: 'Fresh beef patties & buns batch A' }, { daysRec: -1, daysExp: 6, ratio: 0.65, note: 'Fresh beef patties & buns batch B' }],
-      P002: [{ daysRec: -7, daysExp: 14, ratio: 0.5, note: 'Frozen potato fries lot 1' }, { daysRec: -2, daysExp: 25, ratio: 0.5, note: 'Frozen potato fries lot 2' }],
-      P003: [{ daysRec: -4, daysExp: 5, ratio: 0.4, note: 'Brewed tea concentrate batch 1' }, { daysRec: -1, daysExp: 12, ratio: 0.6, note: 'Brewed tea concentrate batch 2' }],
-      P004: [{ daysRec: -6, daysExp: -1, ratio: 0.15, note: 'Prepared mozzarella crust tray (expired)' }, { daysRec: -2, daysExp: 4, ratio: 0.85, note: 'Fresh mozzarella & dough tray' }],
-      P005: [{ daysRec: -4, daysExp: 1, ratio: 1.0, note: 'Chilled chocolate fudge cake slices' }],
-      P006: [{ daysRec: -5, daysExp: 3, ratio: 0.4, note: 'Chicken fillet & coleslaw prep A' }, { daysRec: -1, daysExp: 8, ratio: 0.6, note: 'Chicken fillet & coleslaw prep B' }],
-      P007: [{ daysRec: -4, daysExp: 5, ratio: 0.45, note: 'Sweet tomato meat sauce batch A' }, { daysRec: -1, daysExp: 10, ratio: 0.55, note: 'Sweet tomato meat sauce batch B' }],
-      P008: [{ daysRec: -4, daysExp: 6, ratio: 0.4, note: 'Marinated chicken cutlets batch A' }, { daysRec: -1, daysExp: 11, ratio: 0.6, note: 'Marinated chicken cutlets batch B' }],
-      P009: [{ daysRec: -5, daysExp: 4, ratio: 0.35, note: 'Fresh milk & pearls batch A' }, { daysRec: -1, daysExp: 9, ratio: 0.65, note: 'Fresh milk & pearls batch B' }],
-      P010: [{ daysRec: -3, daysExp: 2, ratio: 1.0, note: 'Pancake batter mix' }]
+      'ING-001': [{ daysRec: -3, daysExp: 4, ratio: 0.4, note: 'Fresh burger buns tray A' }, { daysRec: -1, daysExp: 7, ratio: 0.6, note: 'Fresh burger buns tray B' }],
+      'ING-002': [{ daysRec: -4, daysExp: 2, ratio: 0.35, note: 'Chilled beef patty tray A' }, { daysRec: -1, daysExp: 8, ratio: 0.65, note: 'Chilled beef patty tray B' }],
+      'ING-003': [{ daysRec: -3, daysExp: 5, ratio: 0.4, note: 'FreshFarm poultry crate 1' }, { daysRec: -1, daysExp: 10, ratio: 0.6, note: 'FreshFarm poultry crate 2' }],
+      'ING-004': [{ daysRec: -6, daysExp: -1, ratio: 0.15, note: 'Proofed dough tray (expired)' }, { daysRec: -1, daysExp: 5, ratio: 0.85, note: 'Fresh dough batch B' }],
+      'ING-005': [{ daysRec: -8, daysExp: 6, ratio: 0.4, note: 'Bella Italia dairy lot 1' }, { daysRec: -2, daysExp: 18, ratio: 0.6, note: 'Bella Italia dairy lot 2' }],
+      'ING-006': [{ daysRec: -6, daysExp: 15, ratio: 0.45, note: 'Prime Potato sack A' }, { daysRec: -2, daysExp: 24, ratio: 0.55, note: 'Prime Potato sack B' }],
+      'ING-007': [{ daysRec: -10, daysExp: 45, ratio: 1.0, note: 'Sealed 20L carboys' }],
+      'ING-008': [{ daysRec: -9, daysExp: 35, ratio: 1.0, note: 'Dry pantry bin 1' }],
+      'ING-009': [{ daysRec: -5, daysExp: 2, ratio: 1.0, note: 'Chilled pastry tub batch 1' }],
+      'ING-010': [{ daysRec: -4, daysExp: 2, ratio: 0.35, note: 'Chiller shelf A cartons' }, { daysRec: -1, daysExp: 6, ratio: 0.65, note: 'Chiller shelf B cartons' }],
+      'ING-011': [{ daysRec: -7, daysExp: 22, ratio: 1.0, note: 'Airtight valve bags' }],
+      'ING-012': [{ daysRec: -5, daysExp: 365, ratio: 1.0, note: 'Packaging supply bundle' }]
     };
 
     const spec = presets[p.id] || [{ daysRec: -3, daysExp: 10, ratio: 1.0, note: 'Initial stock batch' }];
@@ -196,13 +198,13 @@ const SampleData = {
     }));
 
     const suppliers = [
-      ['Golden Grain Bakery Supply', 'Ramon Cruz', '0917 111 2233', 'orders@goldengrain.example', 'Malabon City, Metro Manila', ['P001', 'P006', 'P010'], 'active'],
-      ['FreshFarm Poultry Trading', 'Elena Torres', '0918 222 3344', 'sales@freshfarm.example', 'San Jose del Monte, Bulacan', ['P006', 'P008'], 'active'],
-      ['Metro Beverage Distributors', 'Victor Lim', '0919 333 4455', 'metrobev@example.com', 'Caloocan City, Metro Manila', ['P003', 'P009'], 'active'],
-      ['Bella Italia Food Supply', 'Grace Uy', '0920 444 5566', 'grace@bellaitalia.example', 'Makati City, Metro Manila', ['P004', 'P007'], 'active'],
-      ['Sweet Treats Pastry House', 'Nina Castillo', '0921 555 6677', 'hello@sweettreats.example', 'Quezon City, Metro Manila', ['P005'], 'active'],
-      ['Prime Potato Co.', 'Albert Ong', '0922 666 7788', 'albert@primepotato.example', 'Antipolo City, Rizal', ['P002'], 'active'],
-      ['Island Meat Supply', 'Dennis Ramos', '0923 777 8899', '', 'Valenzuela City, Metro Manila', ['P001'], 'inactive']
+      ['Golden Grain Bakery Supply', 'Ramon Cruz', '0917 111 2233', 'orders@goldengrain.example', 'Malabon City, Metro Manila', ['ING-001', 'ING-004', 'ING-008'], 'active'],
+      ['FreshFarm Poultry Trading', 'Elena Torres', '0918 222 3344', 'sales@freshfarm.example', 'San Jose del Monte, Bulacan', ['ING-002', 'ING-003'], 'active'],
+      ['Metro Beverage Distributors', 'Victor Lim', '0919 333 4455', 'metrobev@example.com', 'Caloocan City, Metro Manila', ['ING-010', 'ING-011', 'ING-012'], 'active'],
+      ['Bella Italia Food Supply', 'Grace Uy', '0920 444 5566', 'grace@bellaitalia.example', 'Makati City, Metro Manila', ['ING-004', 'ING-005'], 'active'],
+      ['Sweet Treats Pastry House', 'Nina Castillo', '0921 555 6677', 'hello@sweettreats.example', 'Quezon City, Metro Manila', ['ING-009'], 'active'],
+      ['Prime Potato Co.', 'Albert Ong', '0922 666 7788', 'albert@primepotato.example', 'Antipolo City, Rizal', ['ING-006', 'ING-007'], 'active'],
+      ['Island Meat Supply', 'Dennis Ramos', '0923 777 8899', '', 'Valenzuela City, Metro Manila', ['ING-002'], 'inactive']
     ].map((s, i) => ({
       id: 'SUP-' + U.pad(i + 1, 3), name: s[0], contactPerson: s[1], phone: s[2], email: s[3], address: s[4],
       productIds: s[5], status: s[6], createdAt: at(-120, 9, 0).toISOString()
@@ -213,7 +215,7 @@ const SampleData = {
     const users = [
       { id: 'U001', fullName: 'Administrator', username: 'admin', password: 'admin123', role: 'admin', phone: '0917 555 0100', status: 'active', permissions: ALL },
       { id: 'U002', fullName: 'Carla Mae Ramos', username: 'cashier', password: 'staff123', role: 'staff', phone: '0917 555 0101', status: 'active', permissions: ['sales'] },
-      { id: 'U003', fullName: 'Jerome Navarro', username: 'inventory', password: 'staff123', role: 'staff', permissions: ['dashboard', 'products', 'inventory', 'suppliers', 'reports'], phone: '0917 555 0102' },
+      { id: 'U003', fullName: 'Jerome Navarro', username: 'inventory', password: 'staff123', role: 'staff', phone: '0917 555 0102', status: 'active', permissions: ['inventory', 'products', 'suppliers'] },
       { id: 'U004', fullName: 'Bea Lim', username: 'bea', password: 'staff123', role: 'staff', phone: '0917 555 0103', status: 'inactive', permissions: ['sales'] }
     ].map(u => ({ ...u, createdAt: at(-120, 8, 0).toISOString() }));
 
@@ -227,6 +229,9 @@ const SampleData = {
       delete p._weight;
       p.isIngredient = false;
       p.batches = [];
+      p.recipe = (typeof Prefs !== 'undefined' && Prefs.DEFAULT_RECIPES && Prefs.DEFAULT_RECIPES[p.id])
+        ? Prefs.DEFAULT_RECIPES[p.id].map(r => ({ ...r }))
+        : [];
     });
 
     // Seed raw kitchen ingredients (with local ingredient photos & FEFO expiry batches) for the Inventory module

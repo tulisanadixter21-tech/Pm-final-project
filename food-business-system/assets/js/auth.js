@@ -18,8 +18,9 @@ const Auth = {
     { key: 'users', label: 'User Management', icon: 'person-badge', section: 'Administration' },
     { key: 'settings', label: 'Settings', icon: 'gear', section: 'Administration' }
   ],
-  /** Permissions that only an Administrator may grant to staff. */
-  ADMIN_GRANTED: ['users', 'settings'],
+  /** Modules strictly reserved for the Administrator (CIA Triad: Confidentiality & Integrity). */
+  ADMIN_ONLY: ['dashboard', 'reports', 'users', 'settings'],
+  ADMIN_GRANTED: ['dashboard', 'reports', 'users', 'settings'],
 
   async login(username, password) {
     username = String(username || '').trim().toLowerCase();
@@ -61,19 +62,33 @@ const Auth = {
   can(moduleKey) {
     if (!this.user) return false;
     if (this.isAdmin()) return true;
+    if (this.ADMIN_ONLY.includes(moduleKey)) return false;
     return (this.user.permissions || []).includes(moduleKey);
   },
 
-  /** Staff with the "users" permission may manage staff accounts but never administrators. */
+  /** Only Administrators may manage user accounts. */
   canManageUser(target) {
     if (this.isAdmin()) return true;
     return this.can('users') && (!target || target.role !== 'admin');
   },
 
   firstAllowed() {
+    if (!this.user) return null;
+    if (this.isAdmin()) return 'dashboard';
+    const preferred = (this.user.permissions || []).find(k => this.can(k) && this.MODULES.some(m => m.key === k));
+    if (preferred) return preferred;
     const m = this.MODULES.find(x => this.can(x.key));
     return m ? m.key : null;
   },
 
-  roleLabel(role) { return role === 'admin' ? 'Administrator' : 'Authorized Staff'; }
+  roleLabel(role, user = null) {
+    const u = user || (this.user && this.user.role === role ? this.user : null);
+    if (role === 'admin') return 'Administrator';
+    if (u && Array.isArray(u.permissions)) {
+      const p = u.permissions;
+      if (p.includes('sales') && !p.includes('inventory')) return 'POS Cashier · Staff';
+      if (p.includes('inventory') && !p.includes('sales')) return 'Inventory & Kitchen · Staff';
+    }
+    return 'Authorized Staff';
+  }
 };

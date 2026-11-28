@@ -65,7 +65,10 @@ const Sales = {
     });
   },
 
-  renderView() { if (this.view === 'history') this.renderHistory(); else this.renderPOS(); },
+  renderView() {
+    if (!document.getElementById('sales-view')) return;
+    if (this.view === 'history') this.renderHistory(); else this.renderPOS();
+  },
 
   /* =========================================================
      POINT OF SALE
@@ -534,16 +537,17 @@ const Sales = {
      ========================================================= */
   renderHistory() {
     const s = this.hstate;
+    const isAdmin = Auth.isAdmin();
     const box = document.getElementById('sales-view');
     box.innerHTML = `<div class="card">
       <div class="card-body border-bottom"><div class="toolbar">
         <div class="search-box"><i class="bi bi-search"></i>
-          <input type="search" class="form-control" id="tx-search" placeholder="Search transaction ID, product or cashier…" value="${Utils.esc(s.search)}"></div>
-        <input type="date" class="form-control" id="tx-from" value="${s.from}" title="From date">
-        <input type="date" class="form-control" id="tx-to" value="${s.to}" title="To date">
+          <input type="search" class="form-control" id="tx-search" aria-label="Search transactions" placeholder="Search transaction ID, product or cashier…" value="${Utils.esc(s.search)}"></div>
+        <input type="date" class="form-control" id="tx-from" aria-label="From date" value="${s.from}" title="From date">
+        <input type="date" class="form-control" id="tx-to" aria-label="To date" value="${s.to}" title="To date">
         <div class="ms-auto d-flex gap-2">
           <button class="btn btn-light" id="tx-clear">Clear</button>
-          <button class="btn btn-light" id="tx-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+          ${isAdmin ? '<button class="btn btn-light" id="tx-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>' : ''}
         </div>
       </div></div>
       <div class="px-3 py-2 bg-light border-bottom small d-flex flex-wrap gap-3" id="tx-summary"></div>
@@ -555,7 +559,8 @@ const Sales = {
     box.querySelector('#tx-from').addEventListener('change', e => { s.from = e.target.value; s.page = 1; this.drawHistory(); });
     box.querySelector('#tx-to').addEventListener('change', e => { s.to = e.target.value; s.page = 1; this.drawHistory(); });
     box.querySelector('#tx-clear').addEventListener('click', () => { this.hstate = { search: '', from: '', to: '', customerId: '', page: 1 }; this.renderHistory(); });
-    box.querySelector('#tx-export').addEventListener('click', () => this.exportCSV(this.filteredHistory()));
+    const expBtn = box.querySelector('#tx-export');
+    if (expBtn) expBtn.addEventListener('click', () => this.exportCSV(this.filteredHistory()));
     Utils.bindPager(box.querySelector('#tx-pager'), p => { s.page = p; this.drawHistory(); });
     box.querySelector('#tx-tbody').addEventListener('click', e => {
       const vBtn = e.target.closest('[data-void]');
@@ -574,7 +579,11 @@ const Sales = {
 
   filteredHistory() {
     const s = this.hstate, q = s.search.toLowerCase();
+    const onlyOwn = !Auth.isAdmin();
+    const uid = Auth.user ? Auth.user.id : '';
+    const uname = Auth.user ? Auth.user.fullName : '';
     return this.txns.filter(t => {
+      if (onlyOwn && !(t.cashierId === uid || (!t.cashierId && t.cashierName === uname))) return false;
       if (!Utils.inDateRange(t.date, s.from, s.to)) return false;
       if (!q) return true;
       const hay = [t.id, t.cashierName, t.status || 'completed', ...t.items.map(i => i.name)].join(' ').toLowerCase();
@@ -583,16 +592,17 @@ const Sales = {
   },
 
   drawHistory() {
+    const isAdmin = Auth.isAdmin();
     const list = this.filteredHistory();
     const tot = Stats.totals(list);
     const voidedCount = list.filter(t => t.status === 'voided' || t.status === 'cancelled').length;
     document.getElementById('tx-summary').innerHTML = `
-      <span>Completed Transactions: <strong>${Utils.num(tot.count)}</strong></span>
+      <span>${isAdmin ? 'Completed Transactions' : 'Your Completed Sales'}: <strong>${Utils.num(tot.count)}</strong></span>
       ${voidedCount > 0 ? `<span class="text-danger">Voided/Cancelled: <strong>${Utils.num(voidedCount)}</strong> (excluded from revenue)</span>` : ''}
       <span>Items sold: <strong>${Utils.num(tot.items)}</strong></span>
       <span>Avg. Order Value: <strong>${Utils.money(tot.avgOrder)}</strong></span>
       <span>Discounts: <strong>${Utils.money(tot.discount)}</strong></span>
-      <span>Total revenue: <strong class="text-primary">${Utils.money(tot.revenue)}</strong></span>`;
+      <span>${isAdmin ? 'Total revenue' : 'Your sales total'}: <strong class="text-primary">${Utils.money(tot.revenue)}</strong></span>`;
     const pg = Utils.paginate(list, this.hstate.page, Prefs.get('pageSize'));
     this.hstate.page = pg.page;
     document.getElementById('tx-tbody').innerHTML = pg.items.length ? pg.items.map(t => {
@@ -610,14 +620,19 @@ const Sales = {
       <td class="text-end text-nowrap">
         <button class="btn btn-light btn-action" data-tx="${t.id}" title="View Receipt"><i class="bi bi-receipt"></i></button>
         <button class="btn btn-light btn-action" data-tx="${t.id}" data-print="1" title="Print Receipt"><i class="bi bi-printer"></i></button>
-        ${!isVoid ? `<button class="btn btn-light btn-action text-danger" data-void="${t.id}" title="Void Transaction & Restore Stock"><i class="bi bi-x-circle"></i></button>` : ''}
+        ${isAdmin && !isVoid ? `<button class="btn btn-light btn-action text-danger" data-void="${t.id}" title="Void Transaction & Restore Stock"><i class="bi bi-x-circle"></i></button>` : ''}
       </td></tr>`;
     }).join('')
-      : Utils.emptyRow(9, 'receipt', 'No transactions found', 'Completed sales matching your filters will appear here.');
+      : Utils.emptyRow(9, 'receipt', isAdmin ? 'No transactions found' : 'No sales recorded under your account yet',
+          isAdmin ? 'Completed sales matching your filters will appear here.' : 'Receipts from orders you check out on POS will appear here.');
     document.getElementById('tx-pager').innerHTML = Utils.pagerHTML(pg);
   },
 
   async voidTransaction(t) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can void completed transactions.', 'warning');
+      return;
+    }
     if (t.status === 'voided' || t.status === 'cancelled') return;
     const ok = await Utils.confirm({
       title: `Void Transaction ${t.id}`,
@@ -641,7 +656,7 @@ const Sales = {
           prod.updatedAt = now.toISOString();
           await DB.req(ps.put(prod));
           await DB.req(ms.add(Inventory.buildMovement({
-            id: 'MOV-' + Utils.pad(++movSeq, 6), product: prod, type: 'Stock In',
+            id: 'MOV-' + Utils.pad(++movSeq, 6), product: prod, type: 'Voided Sale',
             quantity: item.qty, previousStock: prev, newStock: prod.stock,
             reason: `Voided sale - ${t.id}`, refId: t.id, date: now.toISOString()
           })));
@@ -660,6 +675,10 @@ const Sales = {
   },
 
   async exportCSV(list) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can export sales history.', 'warning');
+      return;
+    }
     if (!list) list = (await DB.getAll('transactions')).sort((a, b) => b.date.localeCompare(a.date));
     Utils.exportCSV(`sales-${Utils.stamp()}.csv`, [
       { label: 'Transaction ID', key: 'id' },

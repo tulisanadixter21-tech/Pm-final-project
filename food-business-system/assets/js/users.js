@@ -82,7 +82,7 @@ const Users = {
       const isSelf = Auth.user && Auth.user.id === u.id;
       const perms = u.role === 'admin'
         ? '<span class="badge badge-soft-purple">Full Access (All Modules)</span>'
-        : (u.permissions || []).map(k => {
+        : (u.permissions || []).filter(k => !Auth.ADMIN_ONLY.includes(k)).map(k => {
             const m = Auth.MODULES.find(x => x.key === k);
             return m ? `<span class="badge badge-soft-success me-1">${m.label}</span>` : '';
           }).join('') || '<span class="text-muted small">None</span>';
@@ -90,10 +90,10 @@ const Users = {
         <td class="mono">${Utils.esc(u.id)}</td>
         <td><div class="cell-title">${Utils.esc(u.fullName)} ${isSelf ? '<span class="badge badge-soft-info ms-1">You</span>' : ''}</div></td>
         <td class="mono">@${Utils.esc(u.username)}</td>
-        <td><span class="badge badge-soft-${u.role === 'admin' ? 'purple' : 'info'}">${Auth.roleLabel(u.role)}</span></td>
+        <td><span class="badge badge-soft-${u.role === 'admin' ? 'purple' : 'info'}">${Auth.roleLabel(u.role, u)}</span></td>
         <td>${Utils.esc(u.phone || '—')}</td>
         <td>${perms}</td>
-        <td><span class="badge badge-soft-${u.status === 'active' ? 'success' : 'secondary'} text-capitalize">${u.status}</span></td>
+        <td><span class="badge badge-soft-${(u.status || 'active') === 'active' ? 'success' : 'secondary'} text-capitalize">${u.status || 'active'}</span></td>
         <td class="text-end text-nowrap">
           <button class="btn btn-light btn-action" data-act="view" data-id="${u.id}" title="View"><i class="bi bi-eye"></i></button>
           ${canManage ? `
@@ -117,7 +117,7 @@ const Users = {
     const u = user || {
       id: Utils.nextId('U', this.users.map(x => x.id), 3),
       fullName: '', username: '', password: '', role: 'staff', phone: '', status: 'active',
-      permissions: ['dashboard', 'sales']
+      permissions: ['sales']
     };
     const isAdminActor = Auth.isAdmin();
     const m = Utils.modal({
@@ -139,19 +139,18 @@ const Users = {
         <div class="col-sm-4"><label class="form-label">Account Status</label>
           <select class="form-select" name="status"><option value="active">Active</option><option value="inactive" ${u.status === 'inactive' ? 'selected' : ''}>Inactive</option></select></div>
         <div class="col-12" id="perm-box">
-          <label class="form-label">Assigned Module Permissions <span class="text-muted small">(Authorized Staff)</span></label>
+          <label class="form-label">Assigned Module Permissions <span class="text-muted small">(Role-Based Access Control · CIA Triad)</span></label>
           <div class="row g-2 p-2 border rounded-3">
             ${Auth.MODULES.map(mod => {
-              const adminOnly = Auth.ADMIN_GRANTED.includes(mod.key);
-              const disabled = adminOnly && !isAdminActor;
-              const checked = (u.permissions || []).includes(mod.key);
+              const adminOnly = Auth.ADMIN_ONLY.includes(mod.key);
+              const checked = u.role === 'admin' ? true : (!adminOnly && (u.permissions || []).includes(mod.key));
               return `<div class="col-sm-6"><label class="form-check d-flex align-items-center gap-2 mb-0">
-                <input type="checkbox" class="form-check-input mt-0" name="permissions" value="${mod.key}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
-                <span class="small"><i class="bi bi-${mod.icon} me-1"></i>${mod.label} ${adminOnly ? '<span class="text-muted">(admin permission)</span>' : ''}</span>
+                <input type="checkbox" class="form-check-input mt-0" name="permissions" value="${mod.key}" data-admin-only="${adminOnly ? '1' : '0'}" ${checked ? 'checked' : ''} ${adminOnly ? 'disabled' : ''}>
+                <span class="small"><i class="bi bi-${mod.icon} me-1"></i>${mod.label} ${adminOnly ? '<span class="badge badge-soft-purple ms-1">Admin only</span>' : ''}</span>
               </label></div>`;
             }).join('')}
           </div>
-          <div class="form-text">Administrators automatically have full access to all modules.</div>
+          <div class="form-text"><strong>CIA Triad Policy:</strong> Dashboard, Reports, User Management, and Settings are strictly reserved for Administrators (Confidentiality &amp; Integrity). Staff accounts can only access operational modules required by their role.</div>
         </div>
       </div></form>`,
       footer: `<button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -160,7 +159,21 @@ const Users = {
     const form = m.el.querySelector('#usr-form');
     const roleSel = m.el.querySelector('#usr-form-role');
     const permBox = m.el.querySelector('#perm-box');
-    const syncRole = () => { permBox.classList.toggle('opacity-50', roleSel.value === 'admin'); };
+    const syncRole = () => {
+      const isAdm = roleSel.value === 'admin';
+      permBox.classList.toggle('opacity-50', isAdm);
+      form.querySelectorAll('input[name="permissions"]').forEach(cb => {
+        if (isAdm) {
+          cb.checked = true;
+          cb.disabled = true;
+        } else if (cb.dataset.adminOnly === '1') {
+          cb.checked = false;
+          cb.disabled = true;
+        } else {
+          cb.disabled = false;
+        }
+      });
+    };
     roleSel.addEventListener('change', syncRole);
     syncRole();
     form.addEventListener('submit', e => { e.preventDefault(); m.el.querySelector('#usr-save').click(); });
@@ -184,13 +197,13 @@ const Users = {
       }
 
       let permissions = d.permissions ? [].concat(d.permissions) : [];
-      if (!isAdminActor && isEdit) {
-        // Preserve any admin-granted permissions that a non-admin cannot edit
-        Auth.ADMIN_GRANTED.forEach(k => { if ((u.permissions || []).includes(k) && !permissions.includes(k)) permissions.push(k); });
+      if (role === 'admin') {
+        permissions = Auth.MODULES.map(x => x.key);
+      } else {
+        permissions = permissions.filter(k => !Auth.ADMIN_ONLY.includes(k));
       }
-      if (role === 'admin') permissions = Auth.MODULES.map(x => x.key);
       if (role === 'staff' && !permissions.length) {
-        Utils.toast('Please assign at least one module permission for this staff account.', 'warning');
+        Utils.toast('Please assign at least one operational module permission for this staff account.', 'warning');
         return;
       }
       if (!Utils.showErrors(form, errors)) return;
@@ -232,8 +245,8 @@ const Users = {
           </div>
         </div>
         <div class="detail-grid mb-3">
-          <div><div class="detail-label">Role</div><div class="detail-value">${Auth.roleLabel(u.role)}</div></div>
-          <div><div class="detail-label">Account Status</div><div class="detail-value text-capitalize">${u.status}</div></div>
+          <div><div class="detail-label">Role</div><div class="detail-value">${Auth.roleLabel(u.role, u)}</div></div>
+          <div><div class="detail-label">Account Status</div><div class="detail-value text-capitalize">${u.status || 'active'}</div></div>
           <div><div class="detail-label">Contact Number</div><div class="detail-value">${Utils.esc(u.phone || '—')}</div></div>
           ${canSeePw ? `<div><div class="detail-label">Demo Password</div><div class="detail-value mono">${Utils.esc(u.password)}</div></div>` : ''}
         </div>
@@ -241,7 +254,7 @@ const Users = {
         <div class="d-flex flex-wrap gap-1">
           ${u.role === 'admin'
             ? Auth.MODULES.map(x => `<span class="badge badge-soft-purple">${x.label}</span>`).join('')
-            : (u.permissions || []).map(k => {
+            : (u.permissions || []).filter(k => !Auth.ADMIN_ONLY.includes(k)).map(k => {
                 const mod = Auth.MODULES.find(x => x.key === k);
                 return mod ? `<span class="badge badge-soft-success">${mod.label}</span>` : '';
               }).join('') || '<span class="text-muted small">None</span>'}

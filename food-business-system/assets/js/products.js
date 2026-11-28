@@ -16,6 +16,13 @@ const Products = {
     const savedMode = Prefs.get('productViewMode');
     if (savedMode === 'grid' || savedMode === 'list') this.state.viewMode = savedMode;
     const s = this.state;
+    const isAdmin = Auth.isAdmin();
+    const subEl = document.getElementById('page-subtitle');
+    if (subEl) {
+      subEl.textContent = isAdmin
+        ? 'Manage finished menu items, prices, categories, photos and available servings'
+        : 'View menu items, check linked raw ingredient recipes and make fresh servings';
+    }
 
     el.innerHTML = `
       <!-- Top Controls Card -->
@@ -35,9 +42,9 @@ const Products = {
                   <i class="bi bi-list-ul me-1"></i>List
                 </button>
               </div>
-              <button class="btn btn-light btn-sm" id="prod-cats"><i class="bi bi-tags me-1"></i>Categories</button>
-              <button class="btn btn-light btn-sm" id="prod-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
-              <button class="btn btn-primary" id="prod-add"><i class="bi bi-plus-lg me-1"></i>Add Product</button>
+              ${isAdmin ? '<button class="btn btn-light btn-sm" id="prod-cats"><i class="bi bi-tags me-1"></i>Categories</button>' : ''}
+              ${isAdmin ? '<button class="btn btn-light btn-sm" id="prod-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>' : ''}
+              ${isAdmin ? '<button class="btn btn-primary" id="prod-add"><i class="bi bi-plus-lg me-1"></i>Add Product</button>' : ''}
             </div>
           </div>
 
@@ -106,9 +113,12 @@ const Products = {
       this.renderTable();
     });
 
-    el.querySelector('#prod-add').addEventListener('click', () => this.openForm());
-    el.querySelector('#prod-cats').addEventListener('click', () => this.manageCategories());
-    el.querySelector('#prod-export').addEventListener('click', () => this.exportCSV(this.filtered()));
+    const addBtn = el.querySelector('#prod-add');
+    if (addBtn) addBtn.addEventListener('click', () => this.openForm());
+    const catsBtn = el.querySelector('#prod-cats');
+    if (catsBtn) catsBtn.addEventListener('click', () => this.manageCategories());
+    const expBtn = el.querySelector('#prod-export');
+    if (expBtn) expBtn.addEventListener('click', () => this.exportCSV(this.filtered()));
     Utils.bindPager(el.querySelector('#prod-pager'), p => { s.page = p; this.renderTable(); });
 
     el.querySelector('#prod-display').addEventListener('click', e => {
@@ -117,6 +127,7 @@ const Products = {
       const p = this.products.find(x => x.id === b.dataset.id);
       if (!p) return;
       if (b.dataset.act === 'view') this.view(p);
+      if (b.dataset.act === 'produce') this.openProduceModal(p);
       if (b.dataset.act === 'edit') this.openForm(p);
       if (b.dataset.act === 'delete') this.remove(p);
     });
@@ -131,6 +142,9 @@ const Products = {
     const [allProducts, categories] = await Promise.all([DB.getAll('products'), DB.getAll('categories')]);
     // Products module strictly shows finished menu items (excludes raw ingredients)
     this.products = allProducts.filter(p => !p.isIngredient && !String(p.id || '').startsWith('ING-'));
+    this.ingredients = allProducts
+      .filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'))
+      .sort((a, b) => a.name.localeCompare(b.name));
     this.products.forEach(p => {
       if (!p.image && typeof Prefs !== 'undefined' && Prefs.defaultFoodImage) {
         p.image = Prefs.defaultFoodImage(p) || '';
@@ -170,6 +184,7 @@ const Products = {
   renderTable() {
     const display = document.getElementById('prod-display');
     if (!display) return;
+    const isAdmin = Auth.isAdmin();
     const list = this.filtered();
     const countBadge = document.getElementById('prod-count-badge');
     if (countBadge) {
@@ -188,12 +203,12 @@ const Products = {
             <table class="table table-hover" id="prod-list-table">
               <thead><tr>
                 <th>Product</th><th>SKU / ID</th><th>Category</th>
-                <th class="text-end">Selling Price</th><th class="text-end">Cost Price</th>
+                <th class="text-end">Selling Price</th>${isAdmin ? '<th class="text-end">Cost Price</th>' : ''}
                 <th class="text-end">Available Servings</th><th>Stock Status</th>
                 <th>Status</th><th class="text-end">Actions</th>
               </tr></thead>
               <tbody id="prod-tbody">${pg.items.length ? pg.items.map(p => this.listRowHTML(p)).join('')
-                : Utils.emptyRow(9, 'box-seam', this.products.length ? 'No products match your filters' : 'No products yet',
+                : Utils.emptyRow(isAdmin ? 9 : 8, 'box-seam', this.products.length ? 'No products match your filters' : 'No products yet',
                     this.products.length ? 'Try changing the search or filters.' : 'Click "Add Product" to create your first menu item.')}</tbody>
             </table>
           </div>
@@ -213,6 +228,7 @@ const Products = {
   cardHTML(p) {
     const cat = this.catName(p.categoryId);
     const fb = Utils.fallbackImageFor(p);
+    const isAdmin = Auth.isAdmin();
 
     return `
       <div class="col-12 col-sm-6 col-md-6 col-lg-4 col-xl-3">
@@ -242,7 +258,7 @@ const Products = {
               <div>
                 <div class="prod-metric-label">Selling Price</div>
                 <div class="prod-metric-price">${Utils.money(p.price)}</div>
-                <div class="cell-sub">Cost: ${Utils.money(p.cost)}</div>
+                ${isAdmin ? `<div class="cell-sub">Cost: ${Utils.money(p.cost)}</div>` : `<div class="cell-sub">${(p.recipe || []).length} recipe ingredient(s)</div>`}
               </div>
               <div class="text-end">
                 <div class="prod-metric-label">Available</div>
@@ -253,23 +269,29 @@ const Products = {
           </div>
 
           <div class="prod-card-footer">
-            <button type="button" class="btn btn-light btn-sm" data-act="view" data-id="${Utils.esc(p.id)}" title="View product details">
-              <i class="bi bi-eye me-1"></i>Details
-            </button>
             <div class="d-flex gap-1">
+              <button type="button" class="btn btn-light btn-sm" data-act="view" data-id="${Utils.esc(p.id)}" title="View product details">
+                <i class="bi bi-eye me-1"></i>Details
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" data-act="produce" data-id="${Utils.esc(p.id)}" ${p.status === 'inactive' ? 'disabled' : ''} title="${p.status === 'inactive' ? 'Activate product before making servings' : 'Make servings using linked raw ingredients'}">
+                <i class="bi bi-fire me-1"></i>Make
+              </button>
+            </div>
+            ${isAdmin ? `<div class="d-flex gap-1">
               <button type="button" class="btn btn-soft btn-sm" data-act="edit" data-id="${Utils.esc(p.id)}" title="Edit product">
-                <i class="bi bi-pencil me-1"></i>Edit
+                <i class="bi bi-pencil"></i>
               </button>
               <button type="button" class="btn btn-light btn-sm text-danger" data-act="delete" data-id="${Utils.esc(p.id)}" title="Delete product">
                 <i class="bi bi-trash"></i>
               </button>
-            </div>
+            </div>` : ''}
           </div>
         </div>
       </div>`;
   },
 
   listRowHTML(p) {
+    const isAdmin = Auth.isAdmin();
     return `
       <tr data-row-id="${Utils.esc(p.id)}">
         <td><div class="d-flex align-items-center gap-2">${Utils.productThumb(p)}
@@ -277,20 +299,31 @@ const Products = {
         <td class="mono">${Utils.esc(p.id)}</td>
         <td>${Utils.esc(this.catName(p.categoryId))}</td>
         <td class="text-end fw-semibold">${Utils.money(p.price)}</td>
-        <td class="text-end text-muted">${Utils.money(p.cost)}</td>
+        ${isAdmin ? `<td class="text-end text-muted">${Utils.money(p.cost)}</td>` : ''}
         <td class="text-end">${Utils.num(p.stock)} <span class="cell-sub">${Utils.esc(p.unit)}</span></td>
         <td>${Utils.stockBadge(p)}</td>
         <td><span class="badge badge-soft-${p.status === 'active' ? 'success' : 'secondary'} text-capitalize">${p.status}</span></td>
         <td class="text-end text-nowrap">
+          <button class="btn btn-light btn-action" data-act="produce" data-id="${p.id}" ${p.status === 'inactive' ? 'disabled' : ''} title="${p.status === 'inactive' ? 'Inactive product' : 'Make Servings'}"><i class="bi bi-fire"></i></button>
           <button class="btn btn-light btn-action" data-act="view" data-id="${p.id}" title="View"><i class="bi bi-eye"></i></button>
-          <button class="btn btn-light btn-action" data-act="edit" data-id="${p.id}" title="Edit"><i class="bi bi-pencil"></i></button>
-          <button class="btn btn-light btn-action text-danger" data-act="delete" data-id="${p.id}" title="Delete"><i class="bi bi-trash"></i></button>
+          ${isAdmin ? `
+            <button class="btn btn-light btn-action" data-act="edit" data-id="${p.id}" title="Edit"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-light btn-action text-danger" data-act="delete" data-id="${p.id}" title="Delete"><i class="bi bi-trash"></i></button>
+          ` : ''}
         </td>
       </tr>`;
   },
 
   /* ---------- Add / Edit ---------- */
   async openForm(product = null) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can add or edit menu products.', 'warning');
+      return;
+    }
+    const allProds = await DB.getAll('products');
+    this.ingredients = allProds
+      .filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'))
+      .sort((a, b) => a.name.localeCompare(b.name));
     const isEdit = !!product;
     const p = product || {
       id: Utils.nextId('P', this.products.map(x => x.id), 3), name: '', categoryId: '', description: '', price: '', cost: '',
@@ -329,18 +362,85 @@ const Products = {
         <div class="col-sm-6 col-md-3"><label class="form-label required">Cost Price (${Utils.currencySymbol()})</label>
           <input type="number" class="form-control" name="cost" min="0" step="0.01" value="${p.cost}"></div>
         <div class="col-sm-4 col-md-2"><label class="form-label required">${isEdit ? 'Available Servings' : 'Initial Servings'}</label>
-          <input type="number" class="form-control" name="stock" min="0" step="1" value="${p.stock}"></div>
+          <input type="number" class="form-control" name="stock" min="0" step="1" value="${p.stock}" ${isEdit ? 'readonly title="Use Make on the product card to produce new servings from raw ingredients"' : ''}></div>
         <div class="col-sm-4 col-md-2"><label class="form-label required">Reorder Level</label>
           <input type="number" class="form-control" name="reorderLevel" min="0" step="1" value="${p.reorderLevel}"></div>
         <div class="col-sm-4 col-md-2"><label class="form-label">Status</label>
           <select class="form-select" name="status"><option value="active">Active</option><option value="inactive" ${p.status === 'inactive' ? 'selected' : ''}>Inactive</option></select></div>
 
-        <div class="col-12"><div class="small text-muted" id="margin-info"></div></div>
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="small text-muted" id="margin-info"></div>
+          ${isEdit ? '<div class="small text-muted"><i class="bi bi-info-circle me-1"></i>Use <strong>Make</strong> on the product card to produce servings from raw ingredients.</div>' : ''}
+        </div>
+
+        <div class="col-12 border-top pt-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <label class="form-label mb-0 fw-semibold">Ingredients Used per Serving (Recipe)</label>
+              <div class="form-text mt-0">Supports fractional quantities (e.g. <code>0.12</code> kg, <code>0.25</code> ball). Expired batches are never used.</div>
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+              <span class="small text-muted" id="recipe-cost-info"></span>
+              <button type="button" class="btn btn-light btn-sm d-none" id="use-recipe-cost">Use Recipe Cost</button>
+              <button type="button" class="btn btn-soft btn-sm" id="recipe-add-row"><i class="bi bi-plus-lg me-1"></i>Add Ingredient</button>
+            </div>
+          </div>
+          <div id="recipe-rows" class="d-flex flex-column gap-2"></div>
+        </div>
       </div></form>`,
       footer: `<button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
         <button class="btn btn-primary" id="prod-save"><i class="bi bi-check-lg me-1"></i>${isEdit ? 'Save Changes' : 'Add Product'}</button>`
     });
     const form = m.el.querySelector('#prod-form');
+    const recipeWrap = m.el.querySelector('#recipe-rows');
+    const recipeCostEl = m.el.querySelector('#recipe-cost-info');
+    const useRecipeCostBtn = m.el.querySelector('#use-recipe-cost');
+    let computedRecipeCost = 0;
+    const updateRecipeCost = () => {
+      let sum = 0, hasRows = false;
+      recipeWrap.querySelectorAll('.recipe-row').forEach(row => {
+        const ingId = row.querySelector('.recipe-ing').value;
+        const qty = parseFloat(row.querySelector('.recipe-qty').value) || 0;
+        const ing = this.ingredients.find(x => x.id === ingId);
+        if (ing && qty > 0) { sum += (Number(ing.cost) || 0) * qty; hasRows = true; }
+      });
+      computedRecipeCost = Utils.round2(sum);
+      recipeCostEl.innerHTML = hasRows ? `Ingredient cost: <strong>${Utils.money(computedRecipeCost)}</strong>` : '';
+      useRecipeCostBtn.classList.toggle('d-none', !hasRows);
+    };
+    const addRecipeRow = (ingId = '', qty = 0.1) => {
+      if (!this.ingredients.length) {
+        recipeWrap.innerHTML = '<div class="text-muted small">No raw ingredients available in Inventory yet.</div>';
+        return;
+      }
+      const row = document.createElement('div');
+      row.className = 'row g-2 align-items-center recipe-row';
+      row.innerHTML = `
+        <div class="col-7">
+          <select class="form-select form-select-sm recipe-ing" aria-label="Raw ingredient">
+            <option value="">Select raw ingredient…</option>
+            ${this.ingredients.map(ing => `<option value="${Utils.esc(ing.id)}" ${ing.id === ingId ? 'selected' : ''}>${Utils.esc(ing.name)} (${Utils.money(ing.cost)}/${Utils.esc(ing.unit)})</option>`).join('')}
+          </select>
+        </div>
+        <div class="col-3">
+          <input type="number" class="form-control form-control-sm recipe-qty" aria-label="Quantity per serving" min="0.001" step="0.01" value="${qty > 0 ? qty : 0.1}" placeholder="Qty">
+        </div>
+        <div class="col-2 text-end">
+          <button type="button" class="btn btn-light btn-sm text-danger recipe-del" aria-label="Remove ingredient"><i class="bi bi-trash"></i></button>
+        </div>`;
+      row.querySelector('.recipe-ing').addEventListener('change', updateRecipeCost);
+      row.querySelector('.recipe-qty').addEventListener('input', updateRecipeCost);
+      row.querySelector('.recipe-del').addEventListener('click', () => { row.remove(); updateRecipeCost(); });
+      recipeWrap.appendChild(row);
+      updateRecipeCost();
+    };
+    const initialRecipe = Array.isArray(p.recipe) ? p.recipe : [];
+    if (initialRecipe.length) initialRecipe.forEach(r => addRecipeRow(r.ingredientId, r.qty));
+    m.el.querySelector('#recipe-add-row').addEventListener('click', () => addRecipeRow('', 0.1));
+    useRecipeCostBtn.addEventListener('click', () => {
+      form.cost.value = computedRecipeCost.toFixed(2);
+      form.cost.dispatchEvent(new Event('input'));
+    });
     const preview = m.el.querySelector('#img-preview');
     const removeBtn = m.el.querySelector('#img-remove');
     const updateMargin = () => {
@@ -371,6 +471,13 @@ const Products = {
       const d = Utils.formData(form);
       const errors = this.validate(d, isEdit ? product : null);
       if (!Utils.showErrors(form, errors)) return;
+      const recipeMap = new Map();
+      m.el.querySelectorAll('#recipe-rows .recipe-row').forEach(row => {
+        const ingId = row.querySelector('.recipe-ing').value;
+        const qty = Utils.roundQty(parseFloat(row.querySelector('.recipe-qty').value) || 0);
+        if (ingId && qty > 0) recipeMap.set(ingId, Utils.roundQty((recipeMap.get(ingId) || 0) + qty));
+      });
+      d.recipe = [...recipeMap.entries()].map(([ingredientId, qty]) => ({ ingredientId, qty }));
       const btn = ev.currentTarget;
       btn.disabled = true;
       try {
@@ -426,6 +533,7 @@ const Products = {
       reorderLevel: parseInt(d.reorderLevel, 10),
       isIngredient: isIng,
       batches: isIng ? ((existing && existing.batches) || []) : [],
+      recipe: isIng ? [] : (Array.isArray(d.recipe) ? d.recipe : ((existing && existing.recipe) || [])),
       image: image || (typeof Prefs !== 'undefined' && Prefs.defaultFoodImage ? Prefs.defaultFoodImage(idUpper, d.name) : ''),
       status: d.status === 'inactive' ? 'inactive' : 'active',
       createdAt: existing ? existing.createdAt : nowIso,
@@ -473,10 +581,17 @@ const Products = {
 
   /* ---------- View ---------- */
   async view(p) {
-    const [movements, txns, suppliers] = await Promise.all([DB.getAll('movements'), DB.getAll('transactions'), DB.getAll('suppliers')]);
+    const isAdmin = Auth.isAdmin();
+    const canSeeSales = isAdmin || Auth.can('sales');
+    const [movements, txns, allProds] = await Promise.all([DB.getAll('movements'), DB.getAll('transactions'), DB.getAll('products')]);
     const sold = Stats.productSales(txns).find(r => r.productId === p.id) || { qty: 0, revenue: 0 };
     const recent = movements.filter(mv => mv.productId === p.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-    const sups = suppliers.filter(s => (s.productIds || []).includes(p.id));
+    const ingMap = new Map(allProds.filter(x => x.isIngredient || String(x.id || '').startsWith('ING-')).map(x => [x.id, x]));
+    const recipeRows = (p.recipe || []).map(r => {
+      const ing = ingMap.get(r.ingredientId);
+      const shelf = ing ? Utils.productShelfSummary(ing) : { sellableQty: 0, expiredQty: 0 };
+      return { ...r, ing, usable: shelf.sellableQty, expired: shelf.expiredQty };
+    });
     const m = Utils.modal({
       title: `<i class="bi bi-box-seam me-2"></i>Product Details`, size: 'lg',
       body: `<div class="row g-4">
@@ -489,28 +604,218 @@ const Products = {
             <div><div class="detail-label">Product ID / SKU</div><div class="detail-value mono">${Utils.esc(p.id)}</div></div>
             <div><div class="detail-label">Category</div><div class="detail-value">${Utils.esc(this.catName(p.categoryId))}</div></div>
             <div><div class="detail-label">Selling Price</div><div class="detail-value">${Utils.money(p.price)}</div></div>
-            <div><div class="detail-label">Cost Price</div><div class="detail-value">${Utils.money(p.cost)}</div></div>
+            ${isAdmin ? `<div><div class="detail-label">Cost Price</div><div class="detail-value">${Utils.money(p.cost)}</div></div>` : ''}
             <div><div class="detail-label">Available Servings</div><div class="detail-value">${Utils.num(p.stock)} ${Utils.esc(p.unit)}</div></div>
             <div><div class="detail-label">Reorder Level</div><div class="detail-value">${p.reorderLevel} ${Utils.esc(p.unit)}</div></div>
-            <div><div class="detail-label">Total Sold</div><div class="detail-value">${Utils.num(sold.qty)} ${Utils.esc(p.unit)}</div></div>
-            <div><div class="detail-label">Sales Revenue</div><div class="detail-value">${Utils.money(sold.revenue)}</div></div>
-            <div><div class="detail-label">Suppliers</div><div class="detail-value">${sups.length ? sups.map(s => Utils.esc(s.name)).join(', ') : '—'}</div></div>
+            ${canSeeSales ? `<div><div class="detail-label">Total Sold</div><div class="detail-value">${Utils.num(sold.qty)} ${Utils.esc(p.unit)}</div></div>
+            <div><div class="detail-label">Sales Revenue</div><div class="detail-value">${Utils.money(sold.revenue)}</div></div>` : ''}
             <div><div class="detail-label">Last Updated</div><div class="detail-value">${Utils.fmtDateTime(p.updatedAt)}</div></div>
           </div>
         </div>
+        <div class="col-12"><h6 class="fw-semibold">Linked Raw Ingredients (per ${Utils.esc(p.unit)})</h6>
+          <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Ingredient</th><th class="text-end">Qty / Serving</th><th class="text-end">Usable (Non-Expired)</th><th class="text-end">Expired (Excluded)</th></tr></thead>
+          <tbody>${recipeRows.length ? recipeRows.map(r => `<tr>
+            <td class="fw-semibold">${r.ing ? `${Utils.esc(r.ing.name)} <span class="mono text-muted small">(${Utils.esc(r.ing.id)})</span>` : Utils.esc(r.ingredientId)}</td>
+            <td class="text-end">${Utils.num(r.qty)} ${r.ing ? Utils.esc(r.ing.unit) : ''}</td>
+            <td class="text-end text-success fw-semibold">${Utils.num(r.usable)} ${r.ing ? Utils.esc(r.ing.unit) : ''}</td>
+            <td class="text-end">${r.expired > 0 ? `<span class="badge badge-soft-danger">${Utils.num(r.expired)} expired</span>` : '<span class="text-muted">0</span>'}</td></tr>`).join('')
+            : Utils.emptyRow(4, 'egg-fried', 'No raw ingredients linked yet')}</tbody></table></div></div>
         <div class="col-12"><h6 class="fw-semibold">Recent Serving &amp; Stock Movements</h6>
           <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th class="text-end">Qty</th><th class="text-end">Prev → New</th><th>Reason</th></tr></thead>
           <tbody>${recent.length ? recent.map(mv => `<tr><td class="small">${Utils.fmtDateTime(mv.date)}</td><td>${Inventory.typeBadge(mv.type)}</td>
             <td class="text-end">${Inventory.signedQty(mv)}</td><td class="text-end">${mv.previousStock} → ${mv.newStock}</td><td class="small">${Utils.esc(mv.reason)}</td></tr>`).join('')
             : Utils.emptyRow(5, 'clock-history', 'No movements recorded')}</tbody></table></div></div>
       </div>`,
-      footer: `<button class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary" id="view-edit"><i class="bi bi-pencil me-1"></i>Edit</button>`
+      footer: `<button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+        <button class="btn btn-outline-primary" id="view-produce" ${p.status === 'inactive' ? 'disabled' : ''}><i class="bi bi-fire me-1"></i>Make Servings</button>
+        ${isAdmin ? '<button class="btn btn-primary" id="view-edit"><i class="bi bi-pencil me-1"></i>Edit</button>' : ''}`
     });
-    m.el.querySelector('#view-edit').addEventListener('click', () => { m.close(); setTimeout(() => this.openForm(p), 300); });
+    m.el.querySelector('#view-produce').addEventListener('click', () => { m.close(); setTimeout(() => this.openProduceModal(p), 300); });
+    const editBtn = m.el.querySelector('#view-edit');
+    if (editBtn) editBtn.addEventListener('click', () => { m.close(); setTimeout(() => this.openForm(p), 300); });
+  },
+
+  /* ---------- Make / Produce Servings (deducts non-expired ingredients) ---------- */
+  async openProduceModal(p) {
+    if (p.status === 'inactive') {
+      Utils.toast('Cannot make servings for an inactive menu product.', 'warning');
+      return;
+    }
+    const allProds = await DB.getAll('products');
+    const ingMap = new Map(allProds.filter(x => x.isIngredient || String(x.id || '').startsWith('ING-')).map(x => [x.id, x]));
+    const recipe = (p.recipe || []).filter(r => r.ingredientId && r.qty > 0);
+    if (!recipe.length) {
+      Utils.toast(`Link at least one raw ingredient to "${p.name}" in Edit Product before making servings.`, 'warning');
+      return;
+    }
+
+    const m = Utils.modal({
+      title: `<i class="bi bi-fire me-2"></i>Make Servings · ${Utils.esc(p.name)}`,
+      size: 'lg',
+      body: `
+        <div class="d-flex align-items-center gap-3 p-3 rounded-3 mb-3" style="background:var(--brand-lighter)">
+          ${Utils.productThumb(p)}
+          <div class="flex-grow-1">
+            <div class="fw-semibold">${Utils.esc(p.name)} <span class="mono text-muted">(${Utils.esc(p.id)})</span></div>
+            <div class="cell-sub">Current available servings: <strong>${Utils.num(p.stock)} ${Utils.esc(p.unit)}</strong></div>
+          </div>
+        </div>
+        <form id="produce-form" novalidate>
+          <div class="row g-3 align-items-end mb-3">
+            <div class="col-sm-6">
+              <label class="form-label required" for="produce-qty">Servings to Make (${Utils.esc(p.unit)})</label>
+              <input type="number" class="form-control" id="produce-qty" name="qty" min="1" step="1" value="1" autofocus>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="produce-after">New Available Servings</label>
+              <input class="form-control" id="produce-after" readonly value="${Utils.num(p.stock + 1)} ${Utils.esc(p.unit)}">
+            </div>
+          </div>
+          <div class="small text-muted mb-2">Ingredient deductions use <strong>FEFO (First Expired, First Out)</strong> and strictly exclude expired batches:</div>
+          <div class="table-wrap"><table class="table table-sm mb-0">
+            <thead><tr><th>Ingredient</th><th class="text-end">Needed</th><th class="text-end">Usable (Non-Expired)</th><th class="text-end">Expired (Excluded)</th><th>Status</th></tr></thead>
+            <tbody id="produce-preview"></tbody>
+          </table></div>
+        </form>`,
+      footer: `<button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" id="produce-confirm"><i class="bi bi-check-lg me-1"></i>Make &amp; Deduct Ingredients</button>`
+    });
+
+    const form = m.el.querySelector('#produce-form');
+    const qtyInput = m.el.querySelector('#produce-qty');
+    const afterInput = m.el.querySelector('#produce-after');
+    const previewEl = m.el.querySelector('#produce-preview');
+    const confirmBtn = m.el.querySelector('#produce-confirm');
+
+    const renderPreview = () => {
+      const makeQty = parseInt(qtyInput.value, 10) || 0;
+      afterInput.value = `${Utils.num(p.stock + Math.max(0, makeQty))} ${p.unit}`;
+      let allOk = makeQty > 0;
+      previewEl.innerHTML = recipe.map(r => {
+        const ing = ingMap.get(r.ingredientId);
+        const need = r.qty * Math.max(0, makeQty);
+        if (!ing) {
+          allOk = false;
+          return `<tr><td>${Utils.esc(r.ingredientId)}</td><td class="text-end">${need}</td><td class="text-end text-danger">0</td><td class="text-end">0</td><td><span class="badge badge-soft-danger">Missing ingredient</span></td></tr>`;
+        }
+        const shelf = Utils.productShelfSummary(ing);
+        const ok = makeQty > 0 && shelf.sellableQty >= need;
+        if (!ok) allOk = false;
+        return `<tr>
+          <td class="fw-semibold">${Utils.esc(ing.name)}</td>
+          <td class="text-end fw-semibold">${Utils.num(need)} ${Utils.esc(ing.unit)}</td>
+          <td class="text-end ${ok ? 'text-success' : 'text-danger'} fw-semibold">${Utils.num(shelf.sellableQty)} ${Utils.esc(ing.unit)}</td>
+          <td class="text-end">${shelf.expiredQty > 0 ? `<span class="text-danger fw-semibold">${Utils.num(shelf.expiredQty)} ${Utils.esc(ing.unit)}</span>` : '0'}</td>
+          <td>${ok ? '<span class="badge badge-soft-success">Ready</span>' : '<span class="badge badge-soft-danger">Insufficient usable stock</span>'}</td>
+        </tr>`;
+      }).join('');
+      confirmBtn.disabled = !allOk;
+    };
+    qtyInput.addEventListener('input', renderPreview);
+    renderPreview();
+
+    form.addEventListener('submit', e => { e.preventDefault(); if (!confirmBtn.disabled) confirmBtn.click(); });
+    confirmBtn.addEventListener('click', async () => {
+      const makeQty = parseInt(qtyInput.value, 10);
+      if (!Utils.isWholeNumber(qtyInput.value) || makeQty <= 0) {
+        Utils.toast('Enter a valid whole number of servings to make.', 'warning');
+        return;
+      }
+      confirmBtn.disabled = true;
+      try {
+        await this.produceProduct(p.id, makeQty);
+        Utils.toast(`Made ${makeQty} ${p.unit} of ${p.name} and deducted usable raw ingredients.`);
+        m.close();
+        await this.load();
+        App.dataChanged();
+      } catch (err) {
+        Utils.toast(err.message || DB.friendlyError(err), 'danger');
+        confirmBtn.disabled = false;
+      }
+    });
+  },
+
+  /**
+   * Atomically produces `makeQty` servings of a finished menu product and deducts
+   * linked raw ingredients using FEFO on NON-EXPIRED batches only.
+   */
+  produceProduct(productId, makeQty) {
+    if (!Number.isInteger(makeQty) || makeQty <= 0) {
+      return Promise.reject(new Error('Servings to make must be a whole number greater than 0.'));
+    }
+    return DB.run(['products', 'movements'], 'readwrite', async tx => {
+      const ps = tx.objectStore('products'), ms = tx.objectStore('movements');
+      const p = await DB.req(ps.get(productId));
+      if (!p) throw new Error('Product no longer exists.');
+      const recipe = (p.recipe || []).filter(r => r.ingredientId && r.qty > 0);
+      if (!recipe.length) throw new Error(`"${p.name}" has no linked raw ingredients.`);
+
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const deductions = [];
+
+      for (const r of recipe) {
+        const ing = await DB.req(ps.get(r.ingredientId));
+        if (!ing) throw new Error(`Linked ingredient ${r.ingredientId} no longer exists.`);
+        Utils.ensureProductBatches(ing, now);
+        const needed = Utils.roundQty(r.qty * makeQty);
+        const usable = Utils.sellableStock(ing, now);
+        if (usable + 0.0005 < needed) {
+          throw new Error(`Cannot make ${makeQty} ${p.name}: ${ing.name} only has ${Utils.num(usable)} usable (non-expired) ${ing.unit}, needs ${Utils.num(needed)} ${ing.unit}. Expired batches cannot be used.`);
+        }
+        deductions.push({ ing, needed });
+      }
+
+      for (const { ing, needed } of deductions) {
+        const prevIng = ing.stock;
+        const res = Utils.deductBatchesFEFO(ing, needed, { allowExpired: false, refDate: now });
+        const batchIds = res.allocations.map(a => a.batchId).join(', ');
+        const expDate = res.allocations.length ? (res.allocations[0].expirationDate || '') : '';
+        ing.updatedAt = nowIso;
+        await DB.req(ps.put(ing));
+        const movId = await DB.nextIdIn(ms, 'MOV-', 6);
+        await DB.req(ms.add(Inventory.buildMovement({
+          id: movId,
+          product: ing,
+          type: 'Production Out',
+          quantity: needed,
+          previousStock: prevIng,
+          newStock: ing.stock,
+          reason: `Used to make ${makeQty} ${p.unit} of ${p.name}`,
+          refId: p.id,
+          date: nowIso,
+          batchId: batchIds,
+          expirationDate: expDate
+        })));
+      }
+
+      const prevProd = p.stock;
+      p.stock = prevProd + makeQty;
+      p.updatedAt = nowIso;
+      await DB.req(ps.put(p));
+      const prodMovId = await DB.nextIdIn(ms, 'MOV-', 6);
+      await DB.req(ms.add(Inventory.buildMovement({
+        id: prodMovId,
+        product: p,
+        type: 'Production',
+        quantity: makeQty,
+        previousStock: prevProd,
+        newStock: p.stock,
+        reason: `Made ${makeQty} ${p.unit} from linked raw ingredients`,
+        refId: p.id,
+        date: nowIso
+      })));
+
+      return { product: p, made: makeQty };
+    });
   },
 
   /* ---------- Delete ---------- */
   async remove(p) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can delete menu products.', 'warning');
+      return;
+    }
     const ok = await Utils.confirm({
       title: 'Delete product', danger: true, confirmText: 'Delete Product',
       message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})? This cannot be undone.<br>
@@ -534,10 +839,14 @@ const Products = {
 
   /* ---------- Categories ---------- */
   async manageCategories() {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can manage menu categories.', 'warning');
+      return;
+    }
     const m = Utils.modal({
       title: '<i class="bi bi-tags me-2"></i>Product Categories',
       body: `<form id="cat-form" class="d-flex gap-2 mb-3" novalidate>
-          <input type="hidden" name="id"><div class="flex-grow-1"><input class="form-control" name="name" placeholder="Category name" maxlength="40"></div>
+          <input type="hidden" name="id"><div class="flex-grow-1"><input class="form-control" name="name" aria-label="Category name" placeholder="Category name" maxlength="40"></div>
           <button class="btn btn-primary" type="submit" id="cat-submit"><i class="bi bi-plus-lg"></i> Add</button>
           <button class="btn btn-light d-none" type="button" id="cat-cancel">Cancel</button></form>
         <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Category</th><th class="text-end">Products</th><th class="text-end">Actions</th></tr></thead>
@@ -598,6 +907,10 @@ const Products = {
 
   /* ---------- CSV ---------- */
   async exportCSV(list) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can export menu product records.', 'warning');
+      return;
+    }
     if (!list) {
       const [allProds, cats] = await Promise.all([DB.getAll('products'), DB.getAll('categories')]);
       this.categories = cats;

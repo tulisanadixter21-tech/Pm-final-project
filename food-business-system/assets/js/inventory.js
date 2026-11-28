@@ -11,10 +11,10 @@ const Inventory = {
   subtitle: 'Manage raw ingredients, kitchen supplies, perishable batches, shelf life and movement history',
   view: 'stock',
   state: { search: '', category: '', status: '', expiry: '', sort: 'priority', viewMode: 'grid', page: 1 },
-  bstate: { search: '', filter: 'attention', page: 1 },
+  bstate: { search: '', filter: 'all', page: 1 },
   mstate: { search: '', type: '', from: '', to: '', page: 1 },
-  TYPES: ['Initial Stock', 'Stock In', 'Stock Out', 'Expired / Discarded', 'Adjustment'],
-  UNITS: ['kg', 'g', 'L', 'mL', 'pack', 'pc', 'box', 'bottle', 'can', 'tray'],
+  TYPES: ['Initial Stock', 'Stock In', 'Stock Out', 'Production Out', 'Production', 'Voided Sale', 'Expired / Discarded', 'Adjustment'],
+  UNITS: ['kg', 'g', 'L', 'mL', 'pack', 'pc', 'ball', 'block', 'tub', 'bundle', 'box', 'bottle', 'can', 'tray'],
   REASONS: {
     in: ['Supplier delivery', 'Kitchen prep / restock', 'Transfer in', 'Other'],
     out: ['Kitchen prep / production use', 'Daily cooking consumption', 'Staff meal / internal use', 'Other'],
@@ -23,11 +23,12 @@ const Inventory = {
   },
 
   /* ---------- Shared helpers used by other modules ---------- */
-  buildMovement({ id, product, type, quantity, previousStock, newStock, reason, refId = '', date, batchId = '', dateReceived = '', expirationDate = '' }) {
+  buildMovement({ id, product, type, quantity, previousStock, newStock, reason, refId = '', date, batchId = '', dateReceived = '', expirationDate = '', supplierId = '', supplierName = '' }) {
     return {
-      id, productId: product.id, productName: product.name, type, quantity: Math.abs(Number(quantity) || 0),
-      previousStock, newStock, date: date || new Date().toISOString(), reason: reason || '', refId,
+      id, productId: product.id, productName: product.name, type, quantity: Utils.roundQty(Math.abs(Number(quantity) || 0)),
+      previousStock: Utils.roundQty(previousStock), newStock: Utils.roundQty(newStock), date: date || new Date().toISOString(), reason: reason || '', refId,
       batchId: batchId || '', dateReceived: dateReceived || '', expirationDate: expirationDate || '',
+      supplierId: supplierId || '', supplierName: supplierName || '',
       userName: Auth.user ? Auth.user.fullName : 'System'
     };
   },
@@ -36,6 +37,9 @@ const Inventory = {
       'Initial Stock': 'secondary',
       'Stock In': 'success',
       'Stock Out': 'danger',
+      'Production Out': 'warning',
+      'Production': 'info',
+      'Voided Sale': 'secondary',
       'Expired / Discarded': 'orange',
       'Adjustment': 'purple',
       'Sale': 'info'
@@ -136,17 +140,18 @@ const Inventory = {
 
   renderSummary() {
     const counts = { in: 0, low: 0, out: 0 };
-    let value = 0, retail = 0;
-    let expiredBatches = 0, expiredUnits = 0, expiringBatches = 0, expiringUnits = 0;
+    let usableValue = 0, expiredValue = 0;
+    let expiredBatches = 0, expiringBatches = 0;
+    const expiredItems = new Set(), expiringItems = new Set();
 
     this.products.forEach(p => {
       counts[Utils.stockStatus(p).key]++;
-      value += p.stock * p.cost;
-      retail += p.stock * p.price;
       const shelf = Utils.productShelfSummary(p);
+      usableValue += shelf.sellableQty * p.cost;
+      expiredValue += shelf.expiredQty * p.cost;
       shelf.batches.forEach(b => {
-        if (b.status.key === 'expired') { expiredBatches++; expiredUnits += b.qty; }
-        else if (b.status.group === 'expiring') { expiringBatches++; expiringUnits += b.qty; }
+        if (b.status.key === 'expired') { expiredBatches++; expiredItems.add(p.id); }
+        else if (b.status.group === 'expiring') { expiringBatches++; expiringItems.add(p.id); }
       });
     });
 
@@ -164,32 +169,36 @@ const Inventory = {
         <i class="bi bi-hourglass-bottom fs-5"></i>
         <div class="flex-grow-1">
           <strong>Ingredient Expiration Alert:</strong>
-          ${expiredBatches > 0 ? `<span class="fw-semibold">${expiredBatches} expired ingredient batch(es) (${Utils.num(expiredUnits)} units)</span> cannot be used for kitchen prep and should be discarded. ` : ''}
-          ${expiringBatches > 0 ? `<span>${expiringBatches} ingredient batch(es) (${Utils.num(expiringUnits)} units) are nearing expiration.</span>` : ''}
+          ${expiredBatches > 0 ? `<span class="fw-semibold">${expiredBatches} expired batch(es) across ${expiredItems.size} ingredient(s)</span> cannot be used for kitchen prep and should be discarded. ` : ''}
+          ${expiringBatches > 0 ? `<span>${expiringBatches} batch(es) across ${expiringItems.size} ingredient(s) are nearing expiration.</span>` : ''}
         </div>
         <button type="button" class="btn btn-sm ${expiredBatches > 0 ? 'btn-danger' : 'btn-outline-primary'}" id="inv-jump-expiring">Review Batches</button>
       </div>`;
     }
     if (alerts.length && Prefs.get('lowStockAlerts')) {
       alertHtml += `<div class="alert alert-soft-warning d-flex gap-2 align-items-start mb-3"><i class="bi bi-exclamation-triangle-fill fs-5"></i>
-        <div><strong>${alerts.length} raw ingredient(s) low or out of stock:</strong> ${alerts.slice(0, 6).map(p => `${Utils.esc(p.name)} (${p.stock} ${Utils.esc(p.unit)})`).join(', ')}${alerts.length > 6 ? '…' : ''}</div></div>`;
+        <div><strong>${alerts.length} ingredient(s) / supply item(s) low or out of usable stock:</strong> ${alerts.slice(0, 6).map(p => `${Utils.esc(p.name)} (${Utils.num(Utils.sellableStock(p))} ${Utils.esc(p.unit)} usable)`).join(', ')}${alerts.length > 6 ? '…' : ''}</div></div>`;
     }
     const alertEl = document.getElementById('inv-alert');
     alertEl.innerHTML = alertHtml;
     const jump = alertEl.querySelector('#inv-jump-expiring');
     if (jump) jump.addEventListener('click', () => {
+      this.bstate.filter = 'attention';
       this.view = 'expiring';
       document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('active', x.dataset.view === 'expiring'));
       this.renderView();
     });
 
+    const isAdmin = Auth.isAdmin();
     document.getElementById('inv-cards').innerHTML = `
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'check2-circle', tone: 'green', label: 'In Stock', value: counts.in, sub: 'Above reorder level' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: counts.low, sub: 'At or below reorder level' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: counts.out, sub: 'Zero available' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'hourglass-split', tone: 'orange', label: 'Expiring Soon', value: expiringBatches, sub: `${Utils.num(expiringUnits)} units within ${Utils.expiryThresholds().near}d` })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'calendar-x', tone: 'red', label: 'Expired Batches', value: expiredBatches, sub: `${Utils.num(expiredUnits)} units unusable` })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'cash-stack', tone: 'blue', label: 'Inventory Value', value: Utils.money(value), sub: `${this.products.length} raw ingredients` })}</div>`;
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'check2-circle', tone: 'green', label: 'In Stock', value: counts.in, sub: 'Usable above reorder' })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: counts.low, sub: 'Usable at/below reorder' })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: counts.out, sub: 'Zero usable stock' })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'hourglass-split', tone: 'orange', label: 'Expiring Soon', value: expiringBatches, sub: `Across ${expiringItems.size} item(s) (≤${Utils.expiryThresholds().near}d)` })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'calendar-x', tone: 'red', label: 'Expired Batches', value: expiredBatches, sub: isAdmin && expiredValue > 0 ? `${Utils.money(expiredValue)} unusable` : (expiredBatches > 0 ? 'Cannot be used in prep' : 'None expired') })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${isAdmin
+        ? Utils.statCard({ icon: 'cash-stack', tone: 'blue', label: 'Usable Value', value: Utils.money(usableValue), sub: `${this.products.length} ingredients & supplies` })
+        : Utils.statCard({ icon: 'boxes', tone: 'blue', label: 'Total Ingredients', value: this.products.length, sub: 'Raw kitchen items tracked' })}</div>`;
   },
 
   renderView() {
@@ -217,6 +226,7 @@ const Inventory = {
     const savedMode = Prefs.get('inventoryViewMode');
     if (savedMode === 'grid' || savedMode === 'list') this.state.viewMode = savedMode;
     const s = this.state;
+    const isAdmin = Auth.isAdmin();
     const box = document.getElementById('inv-view');
     box.innerHTML = `
       <div class="card mb-3">
@@ -235,7 +245,7 @@ const Inventory = {
                   <i class="bi bi-list-ul me-1"></i>List
                 </button>
               </div>
-              <button class="btn btn-light btn-sm" id="inv-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+              ${isAdmin ? '<button class="btn btn-light btn-sm" id="inv-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>' : ''}
               <button class="btn btn-primary btn-sm" id="inv-add"><i class="bi bi-plus-lg me-1"></i>Add Ingredient</button>
             </div>
           </div>
@@ -290,7 +300,8 @@ const Inventory = {
       this.drawStock();
     });
 
-    box.querySelector('#inv-export').addEventListener('click', () => this.exportStockCSV(this.filteredStock()));
+    const expBtn = box.querySelector('#inv-export');
+    if (expBtn) expBtn.addEventListener('click', () => this.exportStockCSV(this.filteredStock()));
     const addBtn = box.querySelector('#inv-add');
     if (addBtn) addBtn.addEventListener('click', () => this.openIngredientForm());
     Utils.bindPager(box.querySelector('#inv-pager'), p => { s.page = p; this.drawStock(); });
@@ -308,6 +319,8 @@ const Inventory = {
         this.openBatchesModal(p);
       } else if (b.dataset.act === 'edit-ing') {
         this.openIngredientForm(p);
+      } else if (b.dataset.act === 'delete-ing') {
+        this.removeIngredient(p);
       } else {
         this.openStockForm(p, b.dataset.act);
       }
@@ -384,6 +397,7 @@ const Inventory = {
   },
 
   stockCardHTML(p) {
+    const isAdmin = Auth.isAdmin();
     const shelf = Utils.productShelfSummary(p);
     const eb = shelf.earliestBatch;
     const cat = this.catName(p.categoryId, p);
@@ -424,7 +438,7 @@ const Inventory = {
           <div class="prod-card-body">
             <div class="prod-card-cat">
               <span class="text-truncate"><i class="bi bi-tag me-1"></i>${Utils.esc(cat)}</span>
-              <span class="text-muted fw-normal">Cost: ${Utils.money(p.cost)}/${Utils.esc(p.unit)}</span>
+              ${isAdmin ? `<span class="text-muted fw-normal">Cost: ${Utils.money(p.cost)}/${Utils.esc(p.unit)}</span>` : `<span class="text-muted fw-normal">${Utils.esc(p.unit)}</span>`}
             </div>
             <div class="prod-card-title" data-act="batches" data-id="${Utils.esc(p.id)}" title="${Utils.esc(p.name)}">
               ${Utils.esc(p.name)}
@@ -438,9 +452,9 @@ const Inventory = {
                 <div class="cell-sub">${shelf.expiredQty > 0 ? `<span class="text-danger fw-semibold">${Utils.num(shelf.sellableQty)} usable</span>` : `Usable: ${Utils.num(shelf.sellableQty)}`}</div>
               </div>
               <div class="text-end">
-                <div class="prod-metric-label">Reorder / Value</div>
+                <div class="prod-metric-label">${isAdmin ? 'Reorder / Value' : 'Reorder Level'}</div>
                 <div class="prod-metric-stock">≤ ${p.reorderLevel} <span class="fw-normal small text-muted">${Utils.esc(p.unit)}</span></div>
-                <div class="cell-sub">Value: ${Utils.money(stockCostVal)}</div>
+                ${isAdmin ? `<div class="cell-sub">Value: ${Utils.money(stockCostVal)}</div>` : `<div class="cell-sub">${shelf.batches.length} active batch(es)</div>`}
               </div>
             </div>
 
@@ -454,23 +468,31 @@ const Inventory = {
               <button type="button" class="btn btn-soft btn-sm" data-act="in" data-id="${Utils.esc(p.id)}" title="Stock In (Add Batch)">
                 <i class="bi bi-box-arrow-in-down me-1"></i>In
               </button>
-              <button type="button" class="btn btn-light btn-sm" data-act="out" data-id="${Utils.esc(p.id)}" title="Stock Out (FEFO)">
+              <button type="button" class="btn btn-light btn-sm" data-act="out" data-id="${Utils.esc(p.id)}" ${shelf.sellableQty <= 0 ? 'disabled' : ''} title="${shelf.sellableQty <= 0 ? 'No usable non-expired stock available' : 'Stock Out (FEFO)'}">
                 <i class="bi bi-box-arrow-up me-1"></i>Out
               </button>
             </div>
-            <div class="d-flex gap-1">
-              <button type="button" class="btn btn-light btn-sm ${shelf.expiredQty > 0 ? 'text-danger' : ''}" data-act="discard" data-id="${Utils.esc(p.id)}" title="Record Expired / Spoiled / Discarded Stock">
+            <div class="d-flex gap-1 flex-wrap">
+              <button type="button" class="btn btn-light btn-sm ${shelf.expiredQty > 0 ? 'text-danger' : ''}" data-act="discard" data-id="${Utils.esc(p.id)}" ${p.stock <= 0 ? 'disabled' : ''} title="Record Expired / Spoiled / Discarded Stock">
                 <i class="bi bi-trash3"></i>
               </button>
               <button type="button" class="btn btn-light btn-sm" data-act="batches" data-id="${Utils.esc(p.id)}" title="View / Manage Batches (${shelf.batches.length})">
                 <i class="bi bi-boxes"></i>
               </button>
-              <button type="button" class="btn btn-light btn-sm" data-act="adjust" data-id="${Utils.esc(p.id)}" title="Stock Adjustment">
-                <i class="bi bi-sliders"></i>
-              </button>
+              ${isAdmin ? `
+                <button type="button" class="btn btn-light btn-sm" data-act="edit-ing" data-id="${Utils.esc(p.id)}" title="Edit Ingredient">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button type="button" class="btn btn-light btn-sm" data-act="adjust" data-id="${Utils.esc(p.id)}" title="Stock Adjustment">
+                  <i class="bi bi-sliders"></i>
+                </button>
+              ` : ''}
               <button type="button" class="btn btn-light btn-sm" data-act="history" data-id="${Utils.esc(p.id)}" title="Movement History">
                 <i class="bi bi-clock-history"></i>
               </button>
+              ${isAdmin ? `<button type="button" class="btn btn-light btn-sm text-danger" data-act="delete-ing" data-id="${Utils.esc(p.id)}" title="Delete Ingredient">
+                <i class="bi bi-x-lg"></i>
+              </button>` : ''}
             </div>
           </div>
         </div>
@@ -478,17 +500,18 @@ const Inventory = {
   },
 
   stockRowHTML(p) {
+    const isAdmin = Auth.isAdmin();
     const shelf = Utils.productShelfSummary(p);
     const eb = shelf.earliestBatch;
     const shelfCell = eb
       ? `<div class="d-flex align-items-center gap-1 flex-wrap">${Utils.shelfBadge(shelf.status)}
            <span class="small fw-semibold">${Utils.esc(eb.status.daysText)}</span></div>
-         <div class="cell-sub">Exp: ${Utils.fmtDate(eb.expirationDate)} · ${shelf.batches.length} batch${shelf.batches.length === 1 ? '' : 'es'}${shelf.expiredQty > 0 ? ` · <span class="text-danger fw-semibold">${shelf.expiredQty} expired</span>` : ''}</div>`
+         <div class="cell-sub">Exp: ${Utils.fmtDate(eb.expirationDate)} · ${shelf.batches.length} batch${shelf.batches.length === 1 ? '' : 'es'}${shelf.expiredQty > 0 ? ` · <span class="text-danger fw-semibold">${Utils.num(shelf.expiredQty)} expired</span>` : ''}</div>`
       : '<span class="text-muted small">No active batches</span>';
     return `<tr>
       <td class="mono">${Utils.esc(p.id)}</td>
       <td><div class="d-flex align-items-center gap-2">${Utils.productThumb(p)}
-        <div><div class="cell-title">${Utils.esc(p.name)}</div><div class="cell-sub">Cost: ${Utils.money(p.cost)}/${Utils.esc(p.unit)}</div></div></div></td>
+        <div><div class="cell-title">${Utils.esc(p.name)}</div>${isAdmin ? `<div class="cell-sub">Cost: ${Utils.money(p.cost)}/${Utils.esc(p.unit)}</div>` : ''}</div></div></td>
       <td>${Utils.esc(this.catName(p.categoryId, p))}</td>
       <td class="text-end"><div class="fw-semibold">${Utils.num(p.stock)}</div>
         ${shelf.expiredQty > 0 ? `<div class="cell-sub text-danger">${Utils.num(shelf.sellableQty)} usable</div>` : ''}</td>
@@ -499,11 +522,15 @@ const Inventory = {
       <td class="small">${Utils.fmtDateTime(p.updatedAt)}</td>
       <td class="text-end text-nowrap">
         <button class="btn btn-soft btn-action" data-act="in" data-id="${p.id}" title="Stock In (New Batch)"><i class="bi bi-box-arrow-in-down"></i> In</button>
-        <button class="btn btn-light btn-action" data-act="out" data-id="${p.id}" title="Stock Out (FEFO)"><i class="bi bi-box-arrow-up"></i> Out</button>
-        <button class="btn btn-light btn-action ${shelf.expiredQty > 0 ? 'text-danger' : ''}" data-act="discard" data-id="${p.id}" title="Record Expired / Spoiled / Discarded Stock"><i class="bi bi-trash3"></i></button>
+        <button class="btn btn-light btn-action" data-act="out" data-id="${p.id}" ${shelf.sellableQty <= 0 ? 'disabled' : ''} title="${shelf.sellableQty <= 0 ? 'No usable non-expired stock available' : 'Stock Out (FEFO)'}"><i class="bi bi-box-arrow-up"></i> Out</button>
+        <button class="btn btn-light btn-action ${shelf.expiredQty > 0 ? 'text-danger' : ''}" data-act="discard" data-id="${p.id}" ${p.stock <= 0 ? 'disabled' : ''} title="Record Expired / Spoiled / Discarded Stock"><i class="bi bi-trash3"></i></button>
         <button class="btn btn-light btn-action" data-act="batches" data-id="${p.id}" title="View / Manage Batches (${shelf.batches.length})"><i class="bi bi-boxes"></i></button>
-        <button class="btn btn-light btn-action" data-act="adjust" data-id="${p.id}" title="Stock Adjustment"><i class="bi bi-sliders"></i></button>
+        ${isAdmin ? `
+          <button class="btn btn-light btn-action" data-act="edit-ing" data-id="${p.id}" title="Edit Ingredient"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-light btn-action" data-act="adjust" data-id="${p.id}" title="Stock Adjustment"><i class="bi bi-sliders"></i></button>
+        ` : ''}
         <button class="btn btn-light btn-action" data-act="history" data-id="${p.id}" title="Movement History"><i class="bi bi-clock-history"></i></button>
+        ${isAdmin ? `<button class="btn btn-light btn-action text-danger" data-act="delete-ing" data-id="${p.id}" title="Delete Ingredient"><i class="bi bi-x-lg"></i></button>` : ''}
       </td></tr>`;
   },
 
@@ -525,7 +552,7 @@ const Inventory = {
         </div>
         <div class="toolbar">
           <div class="search-box"><i class="bi bi-search"></i>
-            <input type="search" class="form-control" id="bat-search" placeholder="Search product, batch ID or note…" value="${Utils.esc(s.search)}"></div>
+            <input type="search" class="form-control" id="bat-search" aria-label="Search batches" placeholder="Search ingredient, batch ID or note…" value="${Utils.esc(s.search)}"></div>
           <div class="btn-group" role="group" id="bat-filter-group">
             <button type="button" class="btn btn-sm ${s.filter === 'all' ? 'btn-primary' : 'btn-light'}" data-bf="all">All Batches</button>
             <button type="button" class="btn btn-sm ${s.filter === 'attention' ? 'btn-primary' : 'btn-light'}" data-bf="attention">Needs Attention</button>
@@ -537,7 +564,7 @@ const Inventory = {
         </div>
       </div>
       <div class="table-wrap"><table class="table table-hover"><thead><tr>
-        <th>Batch ID</th><th>Product</th><th>Category</th><th>Date Received</th><th>Expiration Date</th>
+        <th>Batch ID</th><th>Ingredient</th><th>Category</th><th>Date Received</th><th>Expiration Date</th>
         <th>Remaining Shelf Life</th><th>Status</th><th class="text-end">Batch Qty</th><th>Note</th><th class="text-end">Actions</th>
       </tr></thead><tbody id="bat-tbody"></tbody></table></div>
       <div id="bat-pager"></div>
@@ -624,10 +651,11 @@ const Inventory = {
           </div>
         </div>
         <div class="table-wrap"><table class="table table-sm table-hover">
-          <thead><tr><th>FEFO Order</th><th>Batch ID</th><th>Date Received</th><th>Expiration Date</th><th>Shelf Life</th><th>Status</th><th class="text-end">Qty</th><th>Note</th><th class="text-end">Action</th></tr></thead>
+          <thead><tr><th>FEFO Order</th><th>Batch ID</th><th>Supplier</th><th>Date Received</th><th>Expiration Date</th><th>Shelf Life</th><th>Status</th><th class="text-end">Qty</th><th>Note</th><th class="text-end">Action</th></tr></thead>
           <tbody>${shelf.batches.length ? shelf.batches.map((b, i) => `<tr>
             <td><span class="badge badge-soft-secondary">#${i + 1}</span></td>
             <td class="mono small">${Utils.esc(b.id)}</td>
+            <td class="small">${Utils.esc(b.supplierName || '—')}</td>
             <td class="small">${Utils.fmtDate(b.dateReceived)}</td>
             <td class="small fw-semibold">${Utils.fmtDate(b.expirationDate)}</td>
             <td class="small">${Utils.esc(b.status.daysText)}</td>
@@ -635,7 +663,7 @@ const Inventory = {
             <td class="text-end fw-semibold">${Utils.num(b.qty)} ${Utils.esc(p.unit)}</td>
             <td class="small text-muted">${Utils.esc(b.note || '—')}</td>
             <td class="text-end"><button class="btn btn-light btn-action text-danger" data-bm-discard="${b.id}" title="Discard from this batch"><i class="bi bi-trash3"></i></button></td>
-          </tr>`).join('') : Utils.emptyRow(9, 'boxes', 'No active batches for this product')}</tbody>
+          </tr>`).join('') : Utils.emptyRow(10, 'boxes', 'No active batches for this ingredient')}</tbody>
         </table></div>`,
       footer: '<button class="btn btn-light" data-bs-dismiss="modal">Close</button>'
     });
@@ -649,12 +677,17 @@ const Inventory = {
     }));
   },
 
-  /* ---------- Add / Edit Raw Ingredient ---------- */
+  /* ---------- Add / Edit / Delete Raw Ingredient ---------- */
   openIngredientForm(ing = null) {
+    if (!Auth.isAdmin() && !Auth.can('inventory')) {
+      Utils.toast('You do not have permission to add or edit raw ingredients.', 'warning');
+      return;
+    }
     const isEdit = !!ing;
     const nextId = isEdit ? ing.id : Utils.nextId('ING-', this.products.map(p => p.id), 3);
     const todayStr = Utils.dateKey(new Date());
     const defaultExpStr = Utils.dateKey(Utils.addDays(new Date(), 14));
+    const activeSups = (this.suppliers || []).filter(s => s.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
     let imageData = ing ? (ing.image || (typeof Prefs !== 'undefined' && Prefs.defaultFoodImage ? Prefs.defaultFoodImage(ing) : '')) : '';
 
     const m = Utils.modal({
@@ -679,9 +712,9 @@ const Inventory = {
             <div class="input-group"><span class="input-group-text">${Utils.currencySymbol()}</span>
               <input type="number" step="0.01" min="0" class="form-control" name="cost" value="${ing ? ing.cost : ''}"></div></div>
           <div class="col-md-4"><label class="form-label required">${isEdit ? 'Current Stock' : 'Initial Batch Qty'}</label>
-            <input type="number" step="1" min="0" class="form-control" name="stock" value="${ing ? ing.stock : 0}" ${isEdit ? 'readonly' : ''}></div>
+            <input type="number" step="any" min="0" class="form-control" name="stock" value="${ing ? ing.stock : 0}" ${isEdit ? 'readonly title="Use Stock In / Out / Adjust to modify batches"' : ''}></div>
           <div class="col-md-4"><label class="form-label required">Reorder Level</label>
-            <input type="number" step="1" min="0" class="form-control" name="reorderLevel" value="${ing ? ing.reorderLevel : 10}"></div>
+            <input type="number" step="any" min="0" class="form-control" name="reorderLevel" value="${ing ? ing.reorderLevel : 10}"></div>
           <div class="col-md-4"><label class="form-label">Default Shelf Life (Days)</label>
             <input type="number" step="1" min="1" max="3650" class="form-control" name="defaultShelfLifeDays" value="${ing && ing.defaultShelfLifeDays ? ing.defaultShelfLifeDays : 14}"></div>
           ${!isEdit ? `
@@ -690,6 +723,16 @@ const Inventory = {
             <div class="col-md-6"><label class="form-label required">Initial Batch Expiration Date</label>
               <input type="date" class="form-control" name="expirationDate" value="${defaultExpStr}"></div>
           ` : ''}
+          <div class="col-12">
+            <label class="form-label">Assigned Active Suppliers <span class="text-muted fw-normal small">(who can restock this ingredient)</span></label>
+            <div class="row g-2 p-2 border rounded-3" style="max-height:140px;overflow-y:auto">
+              ${activeSups.length ? activeSups.map(s => `<div class="col-sm-6">
+                <label class="form-check d-flex align-items-center gap-2 mb-0">
+                  <input type="checkbox" class="form-check-input mt-0" name="supplierIds" value="${Utils.esc(s.id)}" ${isEdit && (s.productIds || []).includes(ing.id) ? 'checked' : ''}>
+                  <span class="small">${Utils.esc(s.name)} <span class="text-muted">(${Utils.esc(s.id)})</span></span>
+                </label></div>`).join('') : '<div class="text-muted small">No active suppliers yet.</div>'}
+            </div>
+          </div>
           <div class="col-md-8"><label class="form-label">Description / Storage Notes</label>
             <input class="form-control" name="description" maxlength="200" value="${Utils.esc(ing ? ing.description : '')}" placeholder="Storage temperature or supplier notes"></div>
           <div class="col-md-4"><label class="form-label">Photo (optional)</label>
@@ -711,14 +754,20 @@ const Inventory = {
       if (!d.name) errors.name = 'Ingredient name is required.';
       if (!d.categoryId) errors.categoryId = 'Select a category.';
       if (!Utils.isNonNegNumber(d.cost)) errors.cost = 'Enter a valid unit cost.';
-      if (!Utils.isWholeNumber(d.stock)) errors.stock = 'Enter a whole number.';
-      if (!Utils.isWholeNumber(d.reorderLevel)) errors.reorderLevel = 'Enter a whole number.';
+      if (!Utils.isNonNegNumber(d.stock)) errors.stock = 'Enter a valid stock quantity.';
+      if (!Utils.isNonNegNumber(d.reorderLevel)) errors.reorderLevel = 'Enter a valid reorder level.';
+      const selectedSupIds = d.supplierIds ? [].concat(d.supplierIds) : [];
+      const stock = Utils.roundQty(parseFloat(d.stock) || 0);
+      if (!isEdit && stock > 0 && !selectedSupIds.length) {
+        Utils.toast('Select at least one assigned supplier when adding an initial stock batch.', 'warning');
+        return;
+      }
       if (!Utils.showErrors(form, errors)) return;
 
       const now = new Date().toISOString();
-      const stock = parseInt(d.stock, 10);
       const catObj = this.categories.find(c => c.id === d.categoryId);
       const shelfDays = parseInt(d.defaultShelfLifeDays, 10) > 0 ? parseInt(d.defaultShelfLifeDays, 10) : 14;
+      const primarySup = !isEdit && selectedSupIds.length ? activeSups.find(s => s.id === selectedSupIds[0]) : null;
       const rec = {
         id: nextId,
         name: d.name,
@@ -727,7 +776,7 @@ const Inventory = {
         cost: Utils.round2(d.cost),
         price: Utils.round2(d.cost),
         stock,
-        reorderLevel: parseInt(d.reorderLevel, 10),
+        reorderLevel: Utils.roundQty(parseFloat(d.reorderLevel) || 0),
         unit: d.unit || 'pc',
         description: d.description,
         status: 'active',
@@ -740,22 +789,36 @@ const Inventory = {
           expirationDate: d.expirationDate || defaultExpStr,
           qty: stock,
           initialQty: stock,
-          note: 'Initial ingredient batch'
+          supplierId: primarySup ? primarySup.id : '',
+          supplierName: primarySup ? primarySup.name : '',
+          note: primarySup ? `Opening delivery - ${primarySup.name}` : 'Initial ingredient batch'
         }] : []),
         createdAt: isEdit ? ing.createdAt : now,
         updatedAt: now
       };
 
-      await DB.run(['products', 'movements'], 'readwrite', async tx => {
-        tx.objectStore('products').put(rec);
+      await DB.run(['products', 'movements', 'suppliers'], 'readwrite', async tx => {
+        const ps = tx.objectStore('products'), ms = tx.objectStore('movements'), ss = tx.objectStore('suppliers');
+        await DB.req(ps.put(rec));
+        const sups = await DB.req(ss.getAll());
+        const chosen = new Set(selectedSupIds);
+        for (const s of sups) {
+          if (s.status !== 'active') continue;
+          const cur = new Set(s.productIds || []);
+          const had = cur.has(nextId);
+          const want = chosen.has(s.id);
+          if (want && !had) { cur.add(nextId); s.productIds = [...cur]; await DB.req(ss.put(s)); }
+          else if (!want && had) { cur.delete(nextId); s.productIds = [...cur]; await DB.req(ss.put(s)); }
+        }
         if (!isEdit && stock > 0) {
-          const ms = tx.objectStore('movements');
           const mid = await DB.nextIdIn(ms, 'MOV-', 6);
-          ms.add(this.buildMovement({
-            id: mid, product: rec, type: 'Initial Stock', quantity: stock,
-            previousStock: 0, newStock: stock, reason: 'Initial ingredient batch',
-            date: now, batchId: `${nextId}-B01`, dateReceived: d.dateReceived || todayStr, expirationDate: d.expirationDate || defaultExpStr
-          }));
+          await DB.req(ms.add(this.buildMovement({
+            id: mid, product: rec, type: primarySup ? 'Stock In' : 'Initial Stock', quantity: stock,
+            previousStock: 0, newStock: stock,
+            reason: primarySup ? `Supplier delivery - ${primarySup.name} [Batch: ${nextId}-B01]` : 'Initial ingredient batch',
+            date: now, batchId: `${nextId}-B01`, dateReceived: d.dateReceived || todayStr, expirationDate: d.expirationDate || defaultExpStr,
+            supplierId: primarySup ? primarySup.id : '', supplierName: primarySup ? primarySup.name : ''
+          })));
         }
       });
       Utils.toast(`Ingredient "${rec.name}" saved.`);
@@ -765,8 +828,48 @@ const Inventory = {
     });
   },
 
+  async removeIngredient(p) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can permanently delete raw ingredients.', 'warning');
+      return;
+    }
+    const allProds = await DB.getAll('products');
+    const usedBy = allProds.filter(x => !x.isIngredient && Array.isArray(x.recipe) && x.recipe.some(r => r.ingredientId === p.id));
+    if (usedBy.length) {
+      Utils.toast(`Cannot delete "${p.name}" because it is linked to menu recipe(s): ${usedBy.map(x => x.name).join(', ')}. Unlink it in Products first.`, 'warning');
+      return;
+    }
+    const ok = await Utils.confirm({
+      title: 'Delete raw ingredient',
+      danger: true,
+      confirmText: 'Delete Ingredient',
+      message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})? This removes it from Inventory and unassigns it from suppliers.`
+    });
+    if (!ok) return;
+    try {
+      await DB.run(['products', 'suppliers'], 'readwrite', async tx => {
+        const ss = tx.objectStore('suppliers');
+        const sups = await DB.req(ss.getAll());
+        for (const s of sups) {
+          if ((s.productIds || []).includes(p.id)) {
+            s.productIds = s.productIds.filter(id => id !== p.id);
+            await DB.req(ss.put(s));
+          }
+        }
+        await DB.req(tx.objectStore('products').delete(p.id));
+      });
+      Utils.toast(`Ingredient "${p.name}" deleted.`);
+      await this.load();
+      App.dataChanged();
+    } catch (err) { Utils.toast(DB.friendlyError(err), 'danger'); }
+  },
+
   /* ---------- Stock In / Out / Discard / Adjustment ---------- */
   openStockForm(p, mode, preselectedBatchId = '') {
+    if (mode === 'adjust' && !Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can perform manual stock adjustments.', 'warning');
+      return;
+    }
     const cfg = {
       in: { title: 'Stock In (Add Perishable Batch)', icon: 'box-arrow-in-down', btn: 'Add Stock Batch' },
       out: { title: 'Stock Out (FEFO Deduction)', icon: 'box-arrow-up', btn: 'Remove Stock' },
@@ -798,8 +901,8 @@ const Inventory = {
               </select>
             </div>` : ''}
           <div class="col-sm-6"><label class="form-label required">${mode === 'adjust' ? 'New (counted) stock' : 'Quantity'}</label>
-            <input type="number" class="form-control" name="qty" min="0" step="1" ${mode === 'out' || mode === 'discard' ? `max="${p.stock}"` : ''} value="${selectedBatch ? selectedBatch.qty : ''}" autofocus></div>
-          <div class="col-sm-6"><label class="form-label">Resulting stock</label><input class="form-control" id="result-stock" readonly value="${p.stock}"></div>
+            <input type="number" class="form-control" name="qty" min="0" step="any" ${mode === 'out' ? `max="${shelf.sellableQty}"` : mode === 'discard' ? `max="${p.stock}"` : ''} value="${selectedBatch ? selectedBatch.qty : ''}" autofocus></div>
+          <div class="col-sm-6"><label class="form-label">Resulting stock</label><input class="form-control" id="result-stock" readonly value="${Utils.num(p.stock)}"></div>
           ${mode === 'in' ? `
             <div class="col-sm-6"><label class="form-label required">Date Received</label>
               <input type="date" class="form-control" name="dateReceived" value="${todayStr}"></div>
@@ -808,20 +911,29 @@ const Inventory = {
               <div class="form-text" id="shelf-preview"></div></div>` : ''}
           <div class="col-12"><label class="form-label required">Reason</label>
             <select class="form-select" name="reason"><option value="">Select reason…</option>${this.REASONS[mode].map((r, i) => `<option ${mode === 'discard' && i === 0 ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
-          ${mode === 'in' ? `<div class="col-12"><label class="form-label">Supplier (optional)</label>
-            <select class="form-select" name="supplier"><option value="">— None —</option>
-            ${linked.map(s => `<option value="${Utils.esc(s.name)}">${Utils.esc(s.name)} (supplies this item)</option>`).join('')}
-            ${sups.filter(s => !linked.includes(s)).map(s => `<option value="${Utils.esc(s.name)}">${Utils.esc(s.name)}</option>`).join('')}</select></div>` : ''}
+          ${mode === 'in' ? `<div class="col-12"><label class="form-label required">Assigned Supplier</label>
+            ${linked.length
+              ? `<select class="form-select" name="supplierId">
+                  <option value="">Select assigned supplier…</option>
+                  ${linked.map(s => `<option value="${Utils.esc(s.id)}">${Utils.esc(s.name)} (${Utils.esc(s.id)})</option>`).join('')}
+                </select>
+                <div class="form-text">Only active suppliers assigned to ${Utils.esc(p.name)} can restock this ingredient.</div>`
+              : `<div class="alert alert-soft-warning small mb-0">
+                  <i class="bi bi-exclamation-triangle me-1"></i>No active supplier is assigned to supply <strong>${Utils.esc(p.name)}</strong>.
+                  ${Auth.can('suppliers') ? ' <a href="#/suppliers" data-bs-dismiss="modal">Assign a supplier first</a>.' : ' Ask an administrator to assign one.'}
+                </div>`}
+            </div>` : ''}
           <div class="col-12"><label class="form-label">Notes / Batch Label</label><input class="form-control" name="notes" maxlength="120" placeholder="Optional batch note or details"></div>
         </div></form>`,
       footer: `<button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-        <button class="btn ${mode === 'discard' ? 'btn-danger' : 'btn-primary'}" id="stock-save">${cfg.btn}</button>`
+        <button class="btn ${mode === 'discard' ? 'btn-danger' : 'btn-primary'}" id="stock-save" ${mode === 'in' && !linked.length ? 'disabled' : ''}>${cfg.btn}</button>`
     });
     const form = m.el.querySelector('#stock-form');
     const calc = () => {
-      const q = parseInt(form.qty.value, 10);
-      if (isNaN(q)) { m.el.querySelector('#result-stock').value = p.stock; return; }
-      m.el.querySelector('#result-stock').value = mode === 'in' ? p.stock + q : (mode === 'out' || mode === 'discard') ? p.stock - q : q;
+      const q = parseFloat(form.qty.value);
+      if (isNaN(q)) { m.el.querySelector('#result-stock').value = Utils.num(p.stock); return; }
+      const resVal = mode === 'in' ? p.stock + q : (mode === 'out' || mode === 'discard') ? p.stock - q : q;
+      m.el.querySelector('#result-stock').value = Utils.num(Utils.roundQty(resVal));
     };
     form.qty.addEventListener('input', calc);
     calc();
@@ -846,32 +958,38 @@ const Inventory = {
     form.addEventListener('submit', e => { e.preventDefault(); m.el.querySelector('#stock-save').click(); });
     m.el.querySelector('#stock-save').addEventListener('click', async ev => {
       const d = Utils.formData(form), errors = {};
-      if (!Utils.isWholeNumber(d.qty)) errors.qty = 'Enter a whole number of 0 or more.';
+      if (!Utils.isNonNegNumber(d.qty)) errors.qty = 'Enter a valid quantity of 0 or more.';
       else {
-        const q = parseInt(d.qty, 10);
+        const q = Utils.roundQty(parseFloat(d.qty));
         if (mode !== 'adjust' && q <= 0) errors.qty = 'Quantity must be greater than 0.';
-        if ((mode === 'out' || mode === 'discard') && q > p.stock) errors.qty = `Cannot remove more than the available stock (${p.stock}).`;
-        if (mode === 'adjust' && q === p.stock) errors.qty = 'The counted stock is the same as the current stock.';
+        if (mode === 'out' && q > shelf.sellableQty + 0.0005) errors.qty = `Cannot use expired stock. Only ${Utils.num(shelf.sellableQty)} usable ${p.unit} available.`;
+        if (mode === 'discard' && q > p.stock + 0.0005) errors.qty = `Cannot discard more than the total stock (${Utils.num(p.stock)}).`;
+        if (mode === 'adjust' && Math.abs(q - p.stock) < 0.0005) errors.qty = 'The counted stock is the same as the current stock.';
         if (q > 1000000) errors.qty = 'Quantity is too large.';
       }
       if (mode === 'in') {
         if (!d.dateReceived) errors.dateReceived = 'Date received is required.';
         if (!d.expirationDate) errors.expirationDate = 'Expiration date is required.';
         else if (d.dateReceived && d.expirationDate < d.dateReceived) errors.expirationDate = 'Expiration date cannot be earlier than Date Received.';
+        if (!d.supplierId) errors.supplierId = 'Select an assigned supplier for this ingredient.';
+        else if (!linked.some(s => s.id === d.supplierId)) errors.supplierId = 'Selected supplier is not assigned to this ingredient.';
       }
       if (!d.reason) errors.reason = 'Please select a reason.';
       if (!Utils.showErrors(form, errors)) return;
+      const selectedSup = mode === 'in' ? linked.find(s => s.id === d.supplierId) : null;
       let reason = d.reason;
-      if (d.supplier) reason += ' - ' + d.supplier;
+      if (selectedSup) reason += ' - ' + selectedSup.name;
       if (d.notes) reason += ' (' + d.notes + ')';
       const btn = ev.currentTarget;
       btn.disabled = true;
       try {
-        const res = await this.applyChange(p.id, mode, parseInt(d.qty, 10), reason, {
+        const res = await this.applyChange(p.id, mode, Utils.roundQty(parseFloat(d.qty)), reason, {
           dateReceived: d.dateReceived || '',
           expirationDate: d.expirationDate || '',
           batchId: d.batchId || '',
-          note: d.notes || d.reason
+          note: d.notes || d.reason,
+          supplierId: selectedSup ? selectedSup.id : '',
+          supplierName: selectedSup ? selectedSup.name : ''
         });
         Utils.toast(`${cfg.title} recorded. ${p.name}: ${res.previousStock} → ${res.newStock} ${p.unit}.`);
         m.close();
@@ -889,10 +1007,24 @@ const Inventory = {
    * Supports modes: 'in', 'out', 'discard', 'adjust'.
    */
   applyChange(productId, mode, qty, reason, opts = {}) {
-    return DB.run(['products', 'movements'], 'readwrite', async tx => {
-      const ps = tx.objectStore('products'), ms = tx.objectStore('movements');
+    return DB.run(['products', 'movements', 'suppliers'], 'readwrite', async tx => {
+      const ps = tx.objectStore('products'), ms = tx.objectStore('movements'), ss = tx.objectStore('suppliers');
       const p = await DB.req(ps.get(productId));
       if (!p) throw new Error('Product no longer exists.');
+      const isIng = Boolean(p.isIngredient || String(p.id || '').startsWith('ING-'));
+      if (mode === 'in' && !isIng) {
+        throw new Error('Suppliers can only restock raw ingredients, not finished menu products.');
+      }
+      let supplierId = opts.supplierId || '';
+      let supplierName = opts.supplierName || '';
+      if (mode === 'in' && supplierId) {
+        const sup = await DB.req(ss.get(supplierId));
+        if (!sup || sup.status !== 'active') throw new Error('Selected supplier is inactive or does not exist.');
+        if (!(sup.productIds || []).includes(p.id)) {
+          throw new Error(`${sup.name} is not assigned to supply ${p.name}.`);
+        }
+        supplierName = sup.name;
+      }
       const now = new Date();
       const nowIso = now.toISOString();
       Utils.ensureProductBatches(p, now);
@@ -918,19 +1050,21 @@ const Inventory = {
           expirationDate,
           qty,
           initialQty: qty,
+          supplierId,
+          supplierName,
           note: opts.note || reason || 'Stock In'
         });
         p.batches = Utils.sortBatchesFEFO(p.batches);
-        p.stock = p.batches.reduce((s, b) => s + b.qty, 0);
+        p.stock = Utils.roundQty(p.batches.reduce((s, b) => s + b.qty, 0));
       } else if (isOut) {
-        const res = Utils.deductBatchesFEFO(p, qty, { allowExpired: true, batchId, refDate: now });
+        const res = Utils.deductBatchesFEFO(p, qty, { allowExpired: mode === 'discard', batchId, refDate: now });
         if (res.allocations.length) {
           batchId = res.allocations.map(a => a.batchId).join(', ');
           expirationDate = res.allocations[0].expirationDate || '';
         }
       } else if (mode === 'adjust') {
         if (next > prev) {
-          const added = next - prev;
+          const added = Utils.roundQty(next - prev);
           const days = Number(p.defaultShelfLifeDays) > 0 ? Number(p.defaultShelfLifeDays) : 7;
           expirationDate = opts.expirationDate || Utils.dateKey(Utils.addDays(now, days));
           batchId = Utils.nextId(`${p.id}-B`, (p.batches || []).map(b => b.id), 2);
@@ -943,9 +1077,9 @@ const Inventory = {
             note: reason || 'Stock adjustment'
           });
           p.batches = Utils.sortBatchesFEFO(p.batches);
-          p.stock = p.batches.reduce((s, b) => s + b.qty, 0);
+          p.stock = Utils.roundQty(p.batches.reduce((s, b) => s + b.qty, 0));
         } else if (next < prev) {
-          const res = Utils.deductBatchesFEFO(p, prev - next, { allowExpired: true, batchId, refDate: now });
+          const res = Utils.deductBatchesFEFO(p, Utils.roundQty(prev - next), { allowExpired: true, batchId, refDate: now });
           if (res.allocations.length) batchId = res.allocations.map(a => a.batchId).join(', ');
         }
       }
@@ -962,14 +1096,16 @@ const Inventory = {
         id: await DB.nextIdIn(ms, 'MOV-', 6),
         product: p,
         type: typeLabel,
-        quantity: Math.abs(next - prev),
+        quantity: Utils.roundQty(Math.abs(next - prev)),
         previousStock: prev,
         newStock: p.stock,
         reason: batchId && !String(reason).includes(batchId) ? `${reason} [Batch: ${batchId}]` : reason,
         date: nowIso,
         batchId,
         dateReceived,
-        expirationDate
+        expirationDate,
+        supplierId,
+        supplierName
       });
       p.updatedAt = nowIso;
       await DB.req(ps.put(p));
@@ -984,14 +1120,14 @@ const Inventory = {
     const box = document.getElementById('inv-view');
     box.innerHTML = `<div class="card">
       <div class="card-body border-bottom"><div class="toolbar">
-        <div class="search-box"><i class="bi bi-search"></i><input type="search" class="form-control" id="mv-search" placeholder="Search product, movement ID, batch or reason…" value="${Utils.esc(s.search)}"></div>
-        <select class="form-select" id="mv-type"><option value="">All movement types</option>${this.TYPES.map(t => `<option>${t}</option>`).join('')}</select>
-        <input type="date" class="form-control" id="mv-from" value="${s.from}" title="From date">
-        <input type="date" class="form-control" id="mv-to" value="${s.to}" title="To date">
+        <div class="search-box"><i class="bi bi-search"></i><input type="search" class="form-control" id="mv-search" aria-label="Search movement history" placeholder="Search ingredient, ID, batch or reason…" value="${Utils.esc(s.search)}"></div>
+        <select class="form-select" id="mv-type" aria-label="Filter by movement type"><option value="">All movement types</option>${this.TYPES.map(t => `<option>${t}</option>`).join('')}</select>
+        <input type="date" class="form-control" id="mv-from" aria-label="From date" value="${s.from}" title="From date">
+        <input type="date" class="form-control" id="mv-to" aria-label="To date" value="${s.to}" title="To date">
         <div class="ms-auto d-flex gap-2"><button class="btn btn-light" id="mv-clear">Clear</button>
           <button class="btn btn-light" id="mv-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button></div>
       </div></div>
-      <div class="table-wrap"><table class="table table-hover"><thead><tr><th>Movement ID</th><th>Date & Time</th><th>Product</th><th>Type</th>
+      <div class="table-wrap"><table class="table table-hover"><thead><tr><th>Movement ID</th><th>Date & Time</th><th>Ingredient</th><th>Type</th>
         <th class="text-end">Quantity</th><th class="text-end">Previous</th><th class="text-end">New</th><th>Reason / Batch</th><th>By</th></tr></thead>
         <tbody id="mv-tbody"></tbody></table></div><div id="mv-pager"></div></div>`;
     box.querySelector('#mv-type').value = s.type;
@@ -1029,10 +1165,13 @@ const Inventory = {
 
   /* ---------- CSV ---------- */
   async exportStockCSV(list) {
-    if (!list) { [this.products, this.categories] = await Promise.all([DB.getAll('products'), DB.getAll('categories')]); list = this.products; }
+    if (!list) {
+      const allProds = await DB.getAll('products');
+      list = allProds.filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'));
+    }
     Utils.exportCSV(`inventory-${Utils.stamp()}.csv`, [
-      { label: 'Product ID', key: 'id' }, { label: 'Product Name', key: 'name' }, { label: 'Category', value: p => this.catName(p.categoryId) },
-      { label: 'Available Stock', key: 'stock' }, { label: 'Sellable Stock', value: p => Utils.sellableStock(p) },
+      { label: 'Ingredient ID', key: 'id' }, { label: 'Ingredient Name', key: 'name' }, { label: 'Category', value: p => this.catName(p.categoryId, p) },
+      { label: 'Total Stock', key: 'stock' }, { label: 'Usable (Non-Expired)', value: p => Utils.sellableStock(p) },
       { label: 'Expired Stock', value: p => Utils.productShelfSummary(p).expiredQty },
       { label: 'Reorder Level', key: 'reorderLevel' }, { label: 'Unit', key: 'unit' },
       { label: 'Stock Status', value: p => Utils.stockStatus(p).label },
@@ -1040,16 +1179,27 @@ const Inventory = {
       { label: 'Earliest Expiration Date', value: p => (Utils.productShelfSummary(p).earliestBatch || {}).expirationDate || '' },
       { label: 'Remaining Shelf Life', value: p => (Utils.productShelfSummary(p).earliestBatch || { status: {} }).status.daysText || '' },
       { label: 'Unit Cost', key: 'cost' },
-      { label: 'Stock Value (Cost)', value: p => Utils.round2(p.stock * p.cost) }, { label: 'Last Updated', value: p => Utils.fmtDateTime(p.updatedAt) }
+      { label: 'Usable Value (Cost)', value: p => Utils.round2(Utils.sellableStock(p) * p.cost) }, { label: 'Last Updated', value: p => Utils.fmtDateTime(p.updatedAt) }
     ], list);
   },
   async exportBatchesCSV(list) {
-    if (!list) { await this.load(); list = this.allBatches(); }
+    if (!list) {
+      const allProds = await DB.getAll('products');
+      const ings = allProds.filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'));
+      list = [];
+      ings.forEach(p => {
+        const shelf = Utils.productShelfSummary(p);
+        shelf.batches.forEach(b => list.push({
+          ...b, productId: p.id, productName: p.name, categoryName: this.catName(p.categoryId, p), unit: p.unit
+        }));
+      });
+    }
     Utils.exportCSV(`inventory-batches-${Utils.stamp()}.csv`, [
       { label: 'Batch ID', key: 'id' },
-      { label: 'Product ID', key: 'productId' },
-      { label: 'Product Name', key: 'productName' },
+      { label: 'Ingredient ID', key: 'productId' },
+      { label: 'Ingredient Name', key: 'productName' },
       { label: 'Category', key: 'categoryName' },
+      { label: 'Supplier', value: b => b.supplierName || '' },
       { label: 'Date Received', key: 'dateReceived' },
       { label: 'Expiration Date', key: 'expirationDate' },
       { label: 'Remaining Days', value: b => b.status.days ?? '' },
@@ -1060,11 +1210,17 @@ const Inventory = {
     ], list);
   },
   async exportMovementsCSV(list) {
-    if (!list) list = (await DB.getAll('movements')).sort((a, b) => b.date.localeCompare(a.date));
+    if (!list) {
+      const allMoves = await DB.getAll('movements');
+      list = allMoves
+        .filter(m => String(m.productId || '').startsWith('ING-'))
+        .sort((a, b) => b.date.localeCompare(a.date));
+    }
     Utils.exportCSV(`inventory-movements-${Utils.stamp()}.csv`, [
       { label: 'Movement ID', key: 'id' }, { label: 'Date and Time', value: m => Utils.fmtDateTime(m.date) },
-      { label: 'Product ID', key: 'productId' }, { label: 'Product', key: 'productName' }, { label: 'Movement Type', key: 'type' },
-      { label: 'Quantity', key: 'quantity' }, { label: 'Change', value: m => m.newStock - m.previousStock },
+      { label: 'Ingredient ID', key: 'productId' }, { label: 'Ingredient', key: 'productName' }, { label: 'Movement Type', key: 'type' },
+      { label: 'Supplier', value: m => m.supplierName || '' },
+      { label: 'Quantity', key: 'quantity' }, { label: 'Change', value: m => Utils.roundQty(m.newStock - m.previousStock) },
       { label: 'Previous Stock', key: 'previousStock' }, { label: 'New Stock', key: 'newStock' },
       { label: 'Batch ID', key: 'batchId' }, { label: 'Expiration Date', key: 'expirationDate' },
       { label: 'Reason', key: 'reason' }, { label: 'Reference', key: 'refId' }, { label: 'Recorded By', key: 'userName' }

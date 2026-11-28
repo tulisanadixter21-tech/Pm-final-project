@@ -53,9 +53,16 @@ const App = {
     document.getElementById('login-error').classList.add('d-none');
     // Demo account shortcuts (from the users store, active accounts only)
     const users = (await DB.getAll('users')).filter(u => u.status === 'active').slice(0, 4);
+    const chipRole = u => {
+      if (u.role === 'admin') return 'Admin';
+      const perms = u.permissions || [];
+      if (perms.includes('inventory') && !perms.includes('sales')) return 'Inventory Staff';
+      if (perms.includes('sales') && !perms.includes('inventory')) return 'POS Cashier';
+      return 'Staff';
+    };
     const holder = document.getElementById('demo-accounts');
     holder.innerHTML = users.map(u => `<button type="button" class="demo-chip" data-u="${Utils.esc(u.username)}" data-p="${Utils.esc(u.password)}">
-      <i class="bi bi-${u.role === 'admin' ? 'shield-lock' : 'person'} me-1"></i>${Utils.esc(u.username)} <span class="text-muted">· ${u.role === 'admin' ? 'Admin' : 'Staff'}</span></button>`).join('')
+      <i class="bi bi-${u.role === 'admin' ? 'shield-lock' : 'person'} me-1"></i>${Utils.esc(u.username)} <span class="text-muted">· ${chipRole(u)}</span></button>`).join('')
       || '<span class="small text-muted">No active accounts.</span>';
     setTimeout(() => document.getElementById('login-username').focus(), 50);
   },
@@ -120,6 +127,9 @@ const App = {
       const ok = await Utils.confirm({ title: 'Sign out', message: 'Are you sure you want to sign out?', confirmText: 'Sign Out' });
       if (!ok) return;
       Auth.logout();
+      if (typeof Sales !== 'undefined' && Sales.pos) {
+        Sales.pos = { search: '', category: '', cart: [], customerId: '', discountType: 'none', discountValue: '', cash: '', busy: false };
+      }
       Utils.destroyCharts();
       document.getElementById('page-content').innerHTML = '';
       this.current = null;
@@ -127,12 +137,30 @@ const App = {
       this.showLogin();
     });
     document.getElementById('menu-profile').addEventListener('click', () => this.showProfile());
+    document.getElementById('notif-list').addEventListener('click', e => {
+      const item = e.target.closest('.notif-item');
+      if (!item) return;
+      const tab = item.dataset.invTab;
+      if (tab && typeof Inventory !== 'undefined') {
+        Inventory.view = tab;
+        if (tab === 'expiring') Inventory.bstate.filter = 'attention';
+        if (this.currentKey === 'inventory') {
+          e.preventDefault();
+          Inventory.render(document.getElementById('page-content'));
+        }
+      }
+      const btn = document.getElementById('notif-btn');
+      if (btn && typeof bootstrap !== 'undefined') {
+        const dd = bootstrap.Dropdown.getInstance(btn);
+        if (dd) dd.hide();
+      }
+    });
   },
 
   renderUser() {
     const u = Auth.user;
     document.getElementById('user-name').textContent = u.fullName;
-    document.getElementById('user-role').textContent = Auth.roleLabel(u.role);
+    document.getElementById('user-role').textContent = Auth.roleLabel(u.role, u);
     document.getElementById('user-avatar').textContent = Utils.initials(u.fullName);
     document.getElementById('menu-settings-li').classList.toggle('d-none', !Auth.can('settings'));
   },
@@ -208,7 +236,7 @@ const App = {
           if (sum.expiredQty > 0) {
             expAlertCount++;
             items.push({
-              icon: 'calendar-x', tone: 'red',
+              icon: 'calendar-x', tone: 'red', invTab: 'expiring',
               title: `${p.name}: ${Utils.num(sum.expiredQty)} ${p.unit} expired`,
               text: 'Discard expired ingredient batch(es) in Inventory.',
               href: '#/inventory'
@@ -220,7 +248,7 @@ const App = {
             expAlertCount++;
             const b = verySoonBatches[0];
             items.push({
-              icon: 'hourglass-bottom', tone: 'orange',
+              icon: 'hourglass-bottom', tone: 'orange', invTab: 'expiring',
               title: `${p.name} expiring very soon (${b.status.daysText})`,
               text: `${Utils.num(sum.expiringVerySoonQty)} ${p.unit} across ${verySoonBatches.length} batch(es) · Exp ${Utils.fmtDate(b.expirationDate)}`,
               href: '#/inventory'
@@ -229,7 +257,7 @@ const App = {
             expAlertCount++;
             const b = nearBatches[0];
             items.push({
-              icon: 'hourglass-split', tone: 'amber',
+              icon: 'hourglass-split', tone: 'amber', invTab: 'expiring',
               title: `${p.name} nearing expiration (${b.status.daysText})`,
               text: `${Utils.num(sum.nearingQty)} ${p.unit} · Exp ${Utils.fmtDate(b.expirationDate)}`,
               href: '#/inventory'
@@ -239,8 +267,18 @@ const App = {
       }
 
       if (Auth.can('inventory') && Prefs.get('lowStockAlerts')) {
-        out.forEach(p => items.push({ icon: 'x-octagon', tone: 'red', title: `${p.name} is out of stock`, text: 'Restock this item as soon as possible.', href: '#/inventory' }));
-        low.forEach(p => items.push({ icon: 'exclamation-triangle', tone: 'amber', title: `${p.name} is low on stock`, text: `${Utils.num(p.stock)} ${p.unit} left (reorder at ${p.reorderLevel})`, href: '#/inventory' }));
+        out.forEach(p => items.push({
+          icon: 'x-octagon', tone: 'red', invTab: 'stock',
+          title: `${p.name} has 0 usable stock`,
+          text: Number(p.stock) > 0 ? 'All remaining stock is expired — restock from an assigned supplier.' : 'Restock this item from an assigned supplier.',
+          href: '#/inventory'
+        }));
+        low.forEach(p => items.push({
+          icon: 'exclamation-triangle', tone: 'amber', invTab: 'stock',
+          title: `${p.name} is low on usable stock`,
+          text: `${Utils.num(Utils.sellableStock(p))} ${p.unit} usable left (reorder at ${p.reorderLevel})`,
+          href: '#/inventory'
+        }));
       }
       const last = Prefs.get('lastBackup');
       const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86400000) : null;
@@ -248,7 +286,7 @@ const App = {
         items.push({ icon: 'cloud-arrow-down', tone: 'blue', title: 'Back up your records', text: last ? `Last backup was ${days} day(s) ago.` : 'No backup has been made yet.', href: '#/settings' });
       }
       document.getElementById('notif-list').innerHTML = items.length
-        ? items.map(n => `<a class="notif-item" href="${n.href}"><span class="notif-icon tone-${n.tone}"><i class="bi bi-${n.icon}"></i></span>
+        ? items.map(n => `<a class="notif-item" href="${n.href}" ${n.invTab ? `data-inv-tab="${n.invTab}"` : ''}><span class="notif-icon tone-${n.tone}"><i class="bi bi-${n.icon}"></i></span>
             <span><span class="d-block fw-semibold">${Utils.esc(n.title)}</span><span class="text-muted small">${Utils.esc(n.text)}</span></span></a>`).join('')
         : Utils.emptyState('bell-slash', 'All caught up', 'No notifications right now.');
       const badge = document.getElementById('notif-count');
@@ -269,7 +307,7 @@ const App = {
     const m = Utils.modal({
       title: '<i class="bi bi-person-circle me-2"></i>My Profile',
       body: `<div class="d-flex align-items-center gap-3 mb-4"><span class="avatar" style="width:56px;height:56px;font-size:1.2rem">${Utils.esc(Utils.initials(u.fullName))}</span>
-          <div><div class="fw-bold fs-5">${Utils.esc(u.fullName)}</div><div class="text-muted">${Auth.roleLabel(u.role)} · @${Utils.esc(u.username)}</div></div></div>
+          <div><div class="fw-bold fs-5">${Utils.esc(u.fullName)}</div><div class="text-muted">${Auth.roleLabel(u.role, u)} · @${Utils.esc(u.username)}</div></div></div>
         <div class="detail-grid mb-4">
           <div><div class="detail-label">User ID</div><div class="detail-value">${Utils.esc(u.id)}</div></div>
           <div><div class="detail-label">Contact</div><div class="detail-value">${Utils.esc(u.phone || '—')}</div></div>
@@ -278,8 +316,8 @@ const App = {
         <div class="detail-label mb-2">Module access</div>
         <div class="d-flex flex-wrap gap-1 mb-4">${Auth.MODULES.filter(x => Auth.can(x.key)).map(x => `<span class="badge badge-soft-success">${x.label}</span>`).join('')}</div>
         <form id="pw-form" novalidate><div class="detail-label mb-2">Change demo password</div>
-          <div class="row g-2"><div class="col-sm-6"><input type="password" class="form-control" name="current" placeholder="Current password"></div>
-          <div class="col-sm-6"><input type="password" class="form-control" name="next" placeholder="New password (min. 4 chars)"></div></div>
+          <div class="row g-2"><div class="col-sm-6"><input type="password" class="form-control" name="current" aria-label="Current password" autocomplete="current-password" placeholder="Current password"></div>
+          <div class="col-sm-6"><input type="password" class="form-control" name="next" aria-label="New password" autocomplete="new-password" placeholder="New password (min. 4 chars)"></div></div>
           <div class="form-text">Demo passwords are stored locally in plain form. Never reuse a real password.</div>
           <button class="btn btn-soft btn-sm mt-2" type="submit"><i class="bi bi-key me-1"></i>Update Password</button></form>`
     });
