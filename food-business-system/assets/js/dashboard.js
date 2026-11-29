@@ -253,7 +253,7 @@ const Dashboard = {
           <div class="card h-100 d-flex flex-column">
             <div class="card-header d-flex justify-content-between align-items-center">
               <h2 class="card-title-sm mb-0"><i class="bi bi-pie-chart text-primary me-1"></i>Inventory Breakdown</h2>
-              ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft">Inventory</a>' : ''}
+              ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft" id="dash-btn-inventory">Inventory</a>' : ''}
             </div>
             <div class="card-body d-flex flex-column justify-content-between">
               <div class="chart-box dash-donut-box" id="inv-chart-box"><canvas id="chart-inventory"></canvas></div>
@@ -388,9 +388,25 @@ const Dashboard = {
       </div>`}`;
 
     const openExp = el.querySelector('#dash-open-expiring');
-    if (openExp) openExp.addEventListener('click', () => { Inventory.bstate.filter = 'attention'; Inventory.view = 'expiring'; });
+    if (openExp) openExp.addEventListener('click', () => { Inventory.bstate = { search: '', filter: 'attention', page: 1 }; Inventory.view = 'expiring'; });
     const manageExp = el.querySelector('#dash-manage-expiry');
-    if (manageExp) manageExp.addEventListener('click', () => { Inventory.bstate.filter = 'attention'; Inventory.view = 'expiring'; });
+    if (manageExp) manageExp.addEventListener('click', () => { Inventory.bstate = { search: '', filter: 'attention', page: 1 }; Inventory.view = 'expiring'; });
+    el.querySelectorAll('#dash-kpi-inventory, #dash-btn-inventory').forEach(link => link.addEventListener('click', () => {
+      Inventory.view = 'stock';
+      Inventory.state = Object.assign(Inventory.state, { search: '', category: '', status: '', expiry: '', page: 1 });
+    }));
+    el.addEventListener('click', e => {
+      const fLink = e.target.closest('[data-inv-filter]');
+      if (fLink) {
+        Inventory.view = 'stock';
+        Inventory.state = Object.assign(Inventory.state, { search: '', category: '', status: fLink.dataset.invFilter, expiry: '', page: 1 });
+      }
+      const expLink = e.target.closest('[data-inv-tab="expiring"]');
+      if (expLink) {
+        Inventory.view = 'expiring';
+        Inventory.bstate = { search: '', filter: 'attention', page: 1 };
+      }
+    });
 
     if (canSeeSales) {
       const sel = el.querySelector('#dash-range');

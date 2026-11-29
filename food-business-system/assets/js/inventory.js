@@ -560,7 +560,7 @@ const Inventory = {
             <button type="button" class="btn btn-sm ${s.filter === 'expired' ? 'btn-primary' : 'btn-light'}" data-bf="expired">Expired</button>
             <button type="button" class="btn btn-sm ${s.filter === 'safe' ? 'btn-primary' : 'btn-light'}" data-bf="safe">Safe</button>
           </div>
-          <div class="ms-auto"><button class="btn btn-light" id="bat-export"><i class="bi bi-filetype-csv me-1"></i>Export Batches CSV</button></div>
+          ${Auth.isAdmin() ? '<div class="ms-auto"><button type="button" class="btn btn-light" id="bat-export"><i class="bi bi-filetype-csv me-1"></i>Export Batches CSV</button></div>' : ''}
         </div>
       </div>
       <div class="table-wrap"><table class="table table-hover"><thead><tr>
@@ -581,7 +581,8 @@ const Inventory = {
       });
       this.drawExpiringTable();
     });
-    box.querySelector('#bat-export').addEventListener('click', () => this.exportBatchesCSV(this.filteredBatches()));
+    const batExpBtn = box.querySelector('#bat-export');
+    if (batExpBtn) batExpBtn.addEventListener('click', () => this.exportBatchesCSV(this.filteredBatches()));
     Utils.bindPager(box.querySelector('#bat-pager'), p => { s.page = p; this.drawExpiringTable(); });
     box.querySelector('#bat-tbody').addEventListener('click', e => {
       const b = e.target.closest('[data-bdiscard]');
@@ -1124,8 +1125,8 @@ const Inventory = {
         <select class="form-select" id="mv-type" aria-label="Filter by movement type"><option value="">All movement types</option>${this.TYPES.map(t => `<option>${t}</option>`).join('')}</select>
         <input type="date" class="form-control" id="mv-from" aria-label="From date" value="${s.from}" title="From date">
         <input type="date" class="form-control" id="mv-to" aria-label="To date" value="${s.to}" title="To date">
-        <div class="ms-auto d-flex gap-2"><button class="btn btn-light" id="mv-clear">Clear</button>
-          <button class="btn btn-light" id="mv-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button></div>
+        <div class="ms-auto d-flex gap-2"><button type="button" class="btn btn-light" id="mv-clear">Clear</button>
+          ${Auth.isAdmin() ? '<button type="button" class="btn btn-light" id="mv-export"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>' : ''}</div>
       </div></div>
       <div class="table-wrap"><table class="table table-hover"><thead><tr><th>Movement ID</th><th>Date & Time</th><th>Ingredient</th><th>Type</th>
         <th class="text-end">Quantity</th><th class="text-end">Previous</th><th class="text-end">New</th><th>Reason / Batch</th><th>By</th></tr></thead>
@@ -1136,7 +1137,8 @@ const Inventory = {
     box.querySelector('#mv-from').addEventListener('change', e => { s.from = e.target.value; s.page = 1; this.drawHistory(); });
     box.querySelector('#mv-to').addEventListener('change', e => { s.to = e.target.value; s.page = 1; this.drawHistory(); });
     box.querySelector('#mv-clear').addEventListener('click', () => { this.mstate = { search: '', type: '', from: '', to: '', page: 1 }; this.renderHistory(); });
-    box.querySelector('#mv-export').addEventListener('click', () => this.exportMovementsCSV(this.filteredHistory()));
+    const mvExpBtn = box.querySelector('#mv-export');
+    if (mvExpBtn) mvExpBtn.addEventListener('click', () => this.exportMovementsCSV(this.filteredHistory()));
     Utils.bindPager(box.querySelector('#mv-pager'), p => { s.page = p; this.drawHistory(); });
     this.drawHistory();
   },
@@ -1165,6 +1167,10 @@ const Inventory = {
 
   /* ---------- CSV ---------- */
   async exportStockCSV(list) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can export inventory records.', 'warning');
+      return;
+    }
     if (!list) {
       const allProds = await DB.getAll('products');
       list = allProds.filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'));
@@ -1183,6 +1189,10 @@ const Inventory = {
     ], list);
   },
   async exportBatchesCSV(list) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can export batch records.', 'warning');
+      return;
+    }
     if (!list) {
       const allProds = await DB.getAll('products');
       const ings = allProds.filter(p => p.isIngredient || String(p.id || '').startsWith('ING-'));
@@ -1210,6 +1220,10 @@ const Inventory = {
     ], list);
   },
   async exportMovementsCSV(list) {
+    if (!Auth.isAdmin()) {
+      Utils.toast('Only an Administrator can export movement history.', 'warning');
+      return;
+    }
     if (!list) {
       const allMoves = await DB.getAll('movements');
       list = allMoves

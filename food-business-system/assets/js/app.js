@@ -137,13 +137,37 @@ const App = {
       this.showLogin();
     });
     document.getElementById('menu-profile').addEventListener('click', () => this.showProfile());
+    document.getElementById('sidebar-nav').addEventListener('click', e => {
+      const link = e.target.closest('.sidebar-link[data-route="inventory"]');
+      if (link && typeof Inventory !== 'undefined') {
+        Inventory.view = 'stock';
+        Inventory.state = Object.assign(Inventory.state, { search: '', category: '', status: '', expiry: '', page: 1 });
+        Inventory.bstate = { search: '', filter: 'all', page: 1 };
+        if (this.currentKey === 'inventory') {
+          e.preventDefault();
+          document.body.classList.remove('sidebar-open');
+          Inventory.render(document.getElementById('page-content'));
+        }
+      }
+    });
+    document.getElementById('notif-mark-all').addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.markAllNotificationsRead();
+    });
     document.getElementById('notif-list').addEventListener('click', e => {
       const item = e.target.closest('.notif-item');
       if (!item) return;
+      if (item.dataset.notifKey) this.markNotificationRead(item.dataset.notifKey);
       const tab = item.dataset.invTab;
+      const prodName = item.dataset.prodName || '';
       if (tab && typeof Inventory !== 'undefined') {
         Inventory.view = tab;
-        if (tab === 'expiring') Inventory.bstate.filter = 'attention';
+        if (tab === 'expiring') {
+          Inventory.bstate = { search: prodName, filter: 'attention', page: 1 };
+        } else if (tab === 'stock') {
+          Inventory.state = Object.assign(Inventory.state, { search: prodName, category: '', status: '', expiry: '', page: 1 });
+        }
         if (this.currentKey === 'inventory') {
           e.preventDefault();
           Inventory.render(document.getElementById('page-content'));
@@ -151,7 +175,7 @@ const App = {
       }
       const btn = document.getElementById('notif-btn');
       if (btn && typeof bootstrap !== 'undefined') {
-        const dd = bootstrap.Dropdown.getInstance(btn);
+        const dd = bootstrap.Dropdown.getOrCreateInstance(btn);
         if (dd) dd.hide();
       }
     });
@@ -220,7 +244,46 @@ const App = {
     await this.refreshNotifications();
   },
 
-  /* ---------------- Notifications ---------------- */
+  /* ---------------- Notifications (with Unread / Read Tracking) ---------------- */
+  lastNotifKeys: [],
+
+  notifStorageKey() {
+    const uid = (typeof Auth !== 'undefined' && Auth.user && Auth.user.id) ? Auth.user.id : 'anon';
+    return `fbs_read_notifs_${uid}`;
+  },
+
+  getReadNotifs() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(this.notifStorageKey()) || '[]');
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (_) {
+      return new Set();
+    }
+  },
+
+  saveReadNotifs(set) {
+    try {
+      localStorage.setItem(this.notifStorageKey(), JSON.stringify([...set]));
+    } catch (_) {}
+  },
+
+  markNotificationRead(key) {
+    if (!key) return;
+    const set = this.getReadNotifs();
+    if (!set.has(key)) {
+      set.add(key);
+      this.saveReadNotifs(set);
+    }
+    this.refreshNotifications();
+  },
+
+  markAllNotificationsRead() {
+    const set = this.getReadNotifs();
+    (this.lastNotifKeys || []).forEach(k => set.add(k));
+    this.saveReadNotifs(set);
+    this.refreshNotifications();
+  },
+
   async refreshNotifications() {
     try {
       const allActive = (await DB.getAll('products')).filter(p => p.status === 'active');
@@ -236,7 +299,8 @@ const App = {
           if (sum.expiredQty > 0) {
             expAlertCount++;
             items.push({
-              icon: 'calendar-x', tone: 'red', invTab: 'expiring',
+              key: `exp:${p.id}:${sum.expiredQty}`,
+              icon: 'calendar-x', tone: 'red', invTab: 'expiring', prodName: p.name,
               title: `${p.name}: ${Utils.num(sum.expiredQty)} ${p.unit} expired`,
               text: 'Discard expired ingredient batch(es) in Inventory.',
               href: '#/inventory'
@@ -248,7 +312,8 @@ const App = {
             expAlertCount++;
             const b = verySoonBatches[0];
             items.push({
-              icon: 'hourglass-bottom', tone: 'orange', invTab: 'expiring',
+              key: `vsoon:${p.id}:${b.id}`,
+              icon: 'hourglass-bottom', tone: 'orange', invTab: 'expiring', prodName: p.name,
               title: `${p.name} expiring very soon (${b.status.daysText})`,
               text: `${Utils.num(sum.expiringVerySoonQty)} ${p.unit} across ${verySoonBatches.length} batch(es) · Exp ${Utils.fmtDate(b.expirationDate)}`,
               href: '#/inventory'
@@ -257,7 +322,8 @@ const App = {
             expAlertCount++;
             const b = nearBatches[0];
             items.push({
-              icon: 'hourglass-split', tone: 'amber', invTab: 'expiring',
+              key: `near:${p.id}:${b.id}`,
+              icon: 'hourglass-split', tone: 'amber', invTab: 'expiring', prodName: p.name,
               title: `${p.name} nearing expiration (${b.status.daysText})`,
               text: `${Utils.num(sum.nearingQty)} ${p.unit} · Exp ${Utils.fmtDate(b.expirationDate)}`,
               href: '#/inventory'
@@ -268,25 +334,51 @@ const App = {
 
       if (Auth.can('inventory') && Prefs.get('lowStockAlerts')) {
         out.forEach(p => items.push({
-          icon: 'x-octagon', tone: 'red', invTab: 'stock',
+          key: `out:${p.id}`,
+          icon: 'x-octagon', tone: 'red', invTab: 'stock', prodName: p.name,
           title: `${p.name} has 0 usable stock`,
           text: Number(p.stock) > 0 ? 'All remaining stock is expired — restock from an assigned supplier.' : 'Restock this item from an assigned supplier.',
           href: '#/inventory'
         }));
         low.forEach(p => items.push({
-          icon: 'exclamation-triangle', tone: 'amber', invTab: 'stock',
+          key: `low:${p.id}`,
+          icon: 'exclamation-triangle', tone: 'amber', invTab: 'stock', prodName: p.name,
           title: `${p.name} is low on usable stock`,
           text: `${Utils.num(Utils.sellableStock(p))} ${p.unit} usable left (reorder at ${p.reorderLevel})`,
           href: '#/inventory'
         }));
       }
+
+      const activeKeys = new Set(items.map(n => n.key));
+      this.lastNotifKeys = [...activeKeys];
+      const readSet = this.getReadNotifs();
+      // Prune resolved alerts so if an ingredient runs low/out again in the future, it alerts as unread
+      let pruned = false;
+      for (const k of readSet) {
+        if (!activeKeys.has(k)) { readSet.delete(k); pruned = true; }
+      }
+      if (pruned) this.saveReadNotifs(readSet);
+
+      const unreadCount = items.filter(n => !readSet.has(n.key)).length;
+      const markAllBtn = document.getElementById('notif-mark-all');
+      if (markAllBtn) markAllBtn.classList.toggle('d-none', unreadCount === 0);
+      const notifBtn = document.getElementById('notif-btn');
+      if (notifBtn) {
+        notifBtn.setAttribute('aria-label', unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications');
+      }
+
       document.getElementById('notif-list').innerHTML = items.length
-        ? items.map(n => `<a class="notif-item" href="${n.href}" ${n.invTab ? `data-inv-tab="${n.invTab}"` : ''}><span class="notif-icon tone-${n.tone}"><i class="bi bi-${n.icon}"></i></span>
-            <span><span class="d-block fw-semibold">${Utils.esc(n.title)}</span><span class="text-muted small">${Utils.esc(n.text)}</span></span></a>`).join('')
+        ? items.map(n => {
+            const unread = !readSet.has(n.key);
+            return `<a class="notif-item ${unread ? 'is-unread' : 'is-read'}" href="${n.href}" data-notif-key="${Utils.esc(n.key)}" ${n.invTab ? `data-inv-tab="${n.invTab}"` : ''} ${n.prodName ? `data-prod-name="${Utils.esc(n.prodName)}"` : ''}>
+              <span class="notif-icon tone-${n.tone}" aria-hidden="true"><i class="bi bi-${n.icon}"></i></span>
+              <span class="flex-grow-1 min-w-0"><span class="d-block ${unread ? 'fw-semibold' : 'fw-medium text-secondary'}">${Utils.esc(n.title)}${unread ? '<span class="visually-hidden"> (unread)</span>' : ''}</span><span class="text-muted small">${Utils.esc(n.text)}</span></span>
+              ${unread ? '<span class="notif-unread-dot" aria-hidden="true"></span>' : ''}</a>`;
+          }).join('')
         : Utils.emptyState('bell-slash', 'All caught up', 'No notifications right now.');
       const badge = document.getElementById('notif-count');
-      badge.textContent = items.length > 99 ? '99+' : items.length;
-      badge.classList.toggle('d-none', items.length === 0);
+      badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+      badge.classList.toggle('d-none', unreadCount === 0);
       const navBadge = document.getElementById('nav-low-badge');
       const navCount = Auth.can('inventory') ? (low.length + out.length + expAlertCount) : 0;
       if (navBadge) {
