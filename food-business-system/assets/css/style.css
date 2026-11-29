@@ -793,10 +793,46 @@ body {
   transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
 }
 a:hover > .stat-card,
-a:hover > .dash-kpi-card {
+.dash-kpi-link:hover > .dash-kpi-card {
   transform: translateY(-2px);
   box-shadow: var(--shadow);
-  border-color: var(--border-strong);
+  border-color: #86efac;
+}
+.dash-kpi-link {
+  display: block;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.dash-kpi-link:focus-visible {
+  outline: none;
+}
+.dash-kpi-link:focus-visible > .dash-kpi-card {
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring);
+}
+.dash-kpi-arrow {
+  font-size: 1.1rem;
+  color: var(--muted);
+  opacity: .55;
+  transition: transform .15s ease, color .15s ease, opacity .15s ease;
+  flex-shrink: 0;
+}
+.dash-kpi-link:hover .dash-kpi-arrow {
+  color: var(--brand-dark);
+  opacity: 1;
+  transform: translateX(2px);
+}
+.dash-ring-link {
+  text-decoration: none;
+  color: inherit;
+  padding: .25rem .4rem;
+  margin-inline: -.4rem;
+  border-radius: 7px;
+  transition: background-color .14s ease;
+}
+.dash-ring-link:hover {
+  background: var(--surface-subtle);
+  color: inherit;
 }
 
 /* ---------- Organized Modern Dashboard ---------- */
@@ -1000,6 +1036,11 @@ a:hover > .dash-kpi-card {
   border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   border: 1px solid #edf2ef;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+a.dash-rank-item:hover {
+  border-color: #86efac;
+  background: var(--brand-lighter);
 }
 .dash-rank-num {
   width: 24px;

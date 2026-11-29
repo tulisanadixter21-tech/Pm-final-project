@@ -136,47 +136,62 @@ const Dashboard = {
         </a>
       </div>` : ''}
 
-      <!-- Tier 1: Executive KPI Grid -->
+      <!-- Tier 1: Executive KPI Grid (All cards clickable) -->
       <div class="dash-kpi-grid mb-3">
         ${canSeeSales ? `
-          <article class="card dash-kpi-card">
-            <div class="dash-kpi-top">
-              <span class="stat-label mb-0">Today's Sales</span>
-              <span class="stat-icon tone-green"><i class="bi bi-cash-coin"></i></span>
-            </div>
-            <div class="dash-kpi-main">
-              <div class="dash-kpi-value">${Utils.money(today.revenue)}</div>
-              ${todayPill}
-            </div>
-            <div class="stat-sub mt-auto">${Utils.esc(todaySub)}</div>
-          </article>
+          <a href="#/sales" class="dash-kpi-link text-decoration-none text-reset">
+            <article class="card dash-kpi-card h-100">
+              <div class="dash-kpi-top">
+                <span class="stat-label mb-0">Today's Sales</span>
+                <span class="stat-icon tone-green"><i class="bi bi-cash-coin"></i></span>
+              </div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value">${Utils.money(today.revenue)}</div>
+                ${todayPill}
+              </div>
+              <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
+                <span>${Utils.esc(todaySub)}</span>
+                <i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>
+              </div>
+            </article>
+          </a>
 
-          <article class="card dash-kpi-card">
-            <div class="dash-kpi-top">
-              <span class="stat-label mb-0">Cumulative Revenue</span>
-              <span class="stat-icon tone-blue"><i class="bi bi-receipt"></i></span>
-            </div>
-            <div class="dash-kpi-main">
-              <div class="dash-kpi-value">${Utils.money(allTimeTotals.revenue)}</div>
-              <span class="dash-kpi-pill info">${Utils.num(this.txns.length)} order${this.txns.length === 1 ? '' : 's'}</span>
-            </div>
-            <div class="stat-sub mt-auto">Avg ${Utils.money(allTimeTotals.avgOrder)}/order · Est. profit ${Utils.money(allTimeTotals.profit)}</div>
-          </article>
+          <a href="${Auth.can('reports') ? '#/reports' : '#/sales'}" class="dash-kpi-link text-decoration-none text-reset">
+            <article class="card dash-kpi-card h-100">
+              <div class="dash-kpi-top">
+                <span class="stat-label mb-0">Cumulative Revenue</span>
+                <span class="stat-icon tone-blue"><i class="bi bi-receipt"></i></span>
+              </div>
+              <div class="dash-kpi-main">
+                <div class="dash-kpi-value">${Utils.money(allTimeTotals.revenue)}</div>
+                <span class="dash-kpi-pill info">${Utils.num(this.txns.length)} order${this.txns.length === 1 ? '' : 's'}</span>
+              </div>
+              <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
+                <span>Avg ${Utils.money(allTimeTotals.avgOrder)}/order · Est. profit ${Utils.money(allTimeTotals.profit)}</span>
+                <i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>
+              </div>
+            </article>
+          </a>
         ` : ''}
 
-        <article class="card dash-kpi-card">
-          <div class="dash-kpi-top">
-            <span class="stat-label mb-0">Menu Catalog</span>
-            <span class="stat-icon tone-purple"><i class="bi bi-box-seam"></i></span>
-          </div>
-          <div class="dash-kpi-main">
-            <div class="dash-kpi-value">${Utils.num(active.length)} <span class="dash-kpi-unit">/ ${Utils.num(menuProducts.length)} active</span></div>
-            <span class="dash-kpi-pill neutral">${Utils.num(totalReadyServings)} servings</span>
-          </div>
-          <div class="stat-sub mt-auto">Prepared menu servings available for POS</div>
-        </article>
+        ${Auth.can('products') ? `<a href="#/products" class="dash-kpi-link text-decoration-none text-reset">` : '<div class="d-block">'}
+          <article class="card dash-kpi-card h-100">
+            <div class="dash-kpi-top">
+              <span class="stat-label mb-0">Menu Catalog</span>
+              <span class="stat-icon tone-purple"><i class="bi bi-box-seam"></i></span>
+            </div>
+            <div class="dash-kpi-main">
+              <div class="dash-kpi-value">${Utils.num(active.length)} <span class="dash-kpi-unit">/ ${Utils.num(menuProducts.length)} active</span></div>
+              <span class="dash-kpi-pill neutral">${Utils.num(totalReadyServings)} servings</span>
+            </div>
+            <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
+              <span>Prepared menu servings available for POS</span>
+              ${Auth.can('products') ? '<i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>' : ''}
+            </div>
+          </article>
+        ${Auth.can('products') ? `</a>` : '</div>'}
 
-        ${Auth.can('inventory') ? `<a href="#/inventory" class="text-decoration-none text-reset d-block">` : ''}
+        ${Auth.can('inventory') ? `<a href="#/inventory" class="dash-kpi-link text-decoration-none text-reset" id="dash-kpi-inventory">` : '<div class="d-block">'}
           <article class="card dash-kpi-card h-100">
             <div class="dash-kpi-top">
               <span class="stat-label mb-0">Ingredient Stock Health</span>
@@ -186,9 +201,12 @@ const Dashboard = {
               <div class="dash-kpi-value">${Utils.num(status.in)} <span class="dash-kpi-unit">/ ${Utils.num(activeIngredients.length)} healthy</span></div>
               ${stockHealthPill}
             </div>
-            <div class="stat-sub mt-auto">${Utils.esc(stockHealthSub)}</div>
+            <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
+              <span>${Utils.esc(stockHealthSub)}</span>
+              ${Auth.can('inventory') ? '<i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>' : ''}
+            </div>
           </article>
-        ${Auth.can('inventory') ? `</a>` : ''}
+        ${Auth.can('inventory') ? `</a>` : '</div>'}
       </div>
 
       ${canSeeSales ? `
@@ -547,38 +565,56 @@ const Dashboard = {
       const sh = this.shelfTotals || { safeUnits: 0, expiringUnits: 0, expiredUnits: 0 };
       const unitSum = sh.safeUnits + sh.expiringUnits + sh.expiredUnits;
       const uPct = v => unitSum > 0 ? Math.max(0, Math.min(100, (v / unitSum) * 100)) : 0;
+      const canInv = Auth.can('inventory');
+      const rowTagOpen = stKey => canInv ? `<a href="#/inventory" class="dash-ring-row dash-ring-link" data-inv-filter="${stKey}">` : '<div class="dash-ring-row">';
+      const rowTagClose = canInv ? '</a>' : '</div>';
 
       legendBox.innerHTML = `
         <div class="dash-ring-legend">
-          <div class="dash-ring-row">
+          ${rowTagOpen('in')}
             <span class="dash-dot" style="background:#16a34a"></span>
             <span class="dash-ring-label">Healthy Stock</span>
             <span class="dash-ring-val">${status.in} <span class="text-muted fw-normal">(${pct(status.in)}%)</span></span>
-          </div>
-          <div class="dash-ring-row">
+          ${rowTagClose}
+          ${rowTagOpen('low')}
             <span class="dash-dot" style="background:#f59e0b"></span>
             <span class="dash-ring-label">Low Stock</span>
             <span class="dash-ring-val">${status.low} <span class="text-muted fw-normal">(${pct(status.low)}%)</span></span>
-          </div>
-          <div class="dash-ring-row">
+          ${rowTagClose}
+          ${rowTagOpen('out')}
             <span class="dash-dot" style="background:#ef4444"></span>
             <span class="dash-ring-label">Out / Expired</span>
             <span class="dash-ring-val">${status.out} <span class="text-muted fw-normal">(${pct(status.out)}%)</span></span>
-          </div>
+          ${rowTagClose}
         </div>
         <div class="pt-2 mt-2 border-top">
-          <div class="d-flex justify-content-between small mb-1">
-            <span class="text-muted fw-semibold">Batch Shelf-Life Units</span>
-            <span class="text-muted">${Utils.num(sh.safeUnits)} safe · ${Utils.num(sh.expiringUnits)} soon · ${Utils.num(sh.expiredUnits)} exp</span>
-          </div>
-          <div class="dash-stacked-bar" role="img" aria-label="Batch shelf-life breakdown: ${Utils.num(sh.safeUnits)} safe, ${Utils.num(sh.expiringUnits)} expiring soon, ${Utils.num(sh.expiredUnits)} expired">
-            ${unitSum > 0 ? `
-              <span style="width:${uPct(sh.safeUnits)}%;background:#16a34a"></span>
-              <span style="width:${uPct(sh.expiringUnits)}%;background:#f59e0b"></span>
-              <span style="width:${uPct(sh.expiredUnits)}%;background:#ef4444"></span>
-            ` : '<span style="width:100%;background:#e2e8e5"></span>'}
-          </div>
+          ${canInv ? '<a href="#/inventory" class="dash-ring-link d-block" data-inv-tab="expiring">' : '<div>'}
+            <div class="d-flex justify-content-between small mb-1">
+              <span class="text-muted fw-semibold">Batch Shelf-Life Units</span>
+              <span class="text-muted">${Utils.num(sh.safeUnits)} safe · ${Utils.num(sh.expiringUnits)} soon · ${Utils.num(sh.expiredUnits)} exp</span>
+            </div>
+            <div class="dash-stacked-bar" role="img" aria-label="Batch shelf-life breakdown: ${Utils.num(sh.safeUnits)} safe, ${Utils.num(sh.expiringUnits)} expiring soon, ${Utils.num(sh.expiredUnits)} expired">
+              ${unitSum > 0 ? `
+                <span style="width:${uPct(sh.safeUnits)}%;background:#16a34a"></span>
+                <span style="width:${uPct(sh.expiringUnits)}%;background:#f59e0b"></span>
+                <span style="width:${uPct(sh.expiredUnits)}%;background:#ef4444"></span>
+              ` : '<span style="width:100%;background:#e2e8e5"></span>'}
+            </div>
+          ${canInv ? '</a>' : '</div>'}
         </div>`;
+
+      if (canInv) {
+        legendBox.querySelectorAll('[data-inv-filter]').forEach(link => link.addEventListener('click', () => {
+          Inventory.view = 'stock';
+          Inventory.state.status = link.dataset.invFilter;
+          Inventory.state.page = 1;
+        }));
+        const expLink = legendBox.querySelector('[data-inv-tab="expiring"]');
+        if (expLink) expLink.addEventListener('click', () => {
+          Inventory.view = 'expiring';
+          Inventory.bstate.filter = 'attention';
+        });
+      }
     }
   },
 
@@ -672,19 +708,18 @@ const Dashboard = {
       }
     }
 
-    // Main Revenue & Order Chart (#chart-daily)
+    // Main Revenue Chart (#chart-daily) — Single clean series (no overlapping dual-axis line)
     const existingMain = Chart.getChart('chart-daily');
     if (existingMain) existingMain.destroy();
 
     const useAreaLine = this.trendMode === 'monthly' || buckets.length > 16;
-    const maxOrders = Math.max(3, ...buckets.map(b => b.count || 0));
 
     Utils.chart(document.getElementById('chart-daily'), {
       type: useAreaLine ? 'line' : 'bar',
       data: {
         labels: buckets.map(d => d.label),
-        datasets: useAreaLine ? [
-          {
+        datasets: [
+          useAreaLine ? {
             label: 'Revenue',
             data: buckets.map(d => d.revenue),
             borderColor: '#16a34a',
@@ -698,97 +733,52 @@ const Dashboard = {
             pointBackgroundColor: '#ffffff',
             pointBorderColor: '#16a34a',
             pointBorderWidth: 2
-          }
-        ] : [
-          {
-            type: 'bar',
+          } : {
             label: 'Revenue',
-            yAxisID: 'y',
             data: buckets.map(d => d.revenue),
             backgroundColor: ctx => this.verticalGradient(ctx, '#22c55e', '#15803d'),
             hoverBackgroundColor: '#16a34a',
             borderRadius: 8,
             borderSkipped: false,
-            maxBarThickness: 36,
-            order: 2
-          },
-          {
-            type: 'line',
-            label: 'Orders',
-            yAxisID: 'yOrders',
-            data: buckets.map(d => d.count),
-            borderColor: '#2563eb',
-            backgroundColor: '#ffffff',
-            borderWidth: 2,
-            tension: 0.35,
-            cubicInterpolationMode: 'monotone',
-            pointRadius: 3.5,
-            pointHoverRadius: 6,
-            pointBackgroundColor: '#ffffff',
-            pointBorderColor: '#2563eb',
-            pointBorderWidth: 2,
-            order: 1
+            maxBarThickness: 38
           }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { top: 8, right: 6, left: 0, bottom: 0 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: {
-            display: !useAreaLine,
-            position: 'top',
-            align: 'end',
-            labels: {
-              usePointStyle: true,
-              pointStyle: 'circle',
-              boxWidth: 7,
-              boxHeight: 7,
-              color: '#475569',
-              font: { family: this.FONT_FAMILY, size: 11.5, weight: '600' }
-            }
-          },
+          legend: { display: false },
           tooltip: this.tooltipTheme({
             title: items => buckets[items[0].dataIndex]?.label || '',
             label: c => {
               const b = buckets[c.dataIndex];
-              if (c.dataset.label === 'Orders') return ` Orders: ${Utils.num(b.count)} (${Utils.num(b.items)} items)`;
-              return ` Revenue: ${Utils.money(b.revenue)}${useAreaLine ? ` · ${Utils.num(b.count)} orders` : ''}`;
+              return ` Revenue: ${Utils.money(b.revenue)}`;
+            },
+            afterLabel: c => {
+              const b = buckets[c.dataIndex];
+              return ` Orders: ${Utils.num(b.count)} (${Utils.num(b.items)} item${b.items === 1 ? '' : 's'})`;
             }
           })
         },
         scales: {
           y: {
             beginAtZero: true,
+            grace: '12%',
             suggestedMax: 200,
             border: { display: false, dash: [4, 4] },
             grid: { color: 'rgba(148, 163, 184, 0.18)' },
             ticks: {
               padding: 8,
               precision: 0,
+              maxTicksLimit: 6,
               color: '#64748b',
               font: { family: this.FONT_FAMILY, size: 11 },
               callback: v => Utils.currencySymbol() + Utils.num(v)
             }
           },
-          ...(useAreaLine ? {} : {
-            yOrders: {
-              position: 'right',
-              beginAtZero: true,
-              suggestedMax: maxOrders + 1,
-              border: { display: false },
-              grid: { display: false },
-              ticks: {
-                padding: 8,
-                precision: 0,
-                stepSize: 1,
-                color: '#64748b',
-                font: { family: this.FONT_FAMILY, size: 11 },
-                callback: v => Number.isInteger(v) ? `${v}` : ''
-              }
-            }
-          }),
           x: {
             border: { display: false },
             grid: { display: false },
@@ -845,13 +835,16 @@ const Dashboard = {
           backgroundColor: barColors.slice(0, top.length),
           borderRadius: 7,
           borderSkipped: false,
-          barThickness: 20
+          maxBarThickness: 22,
+          categoryPercentage: 0.72,
+          barPercentage: 0.85
         }]
       },
       options: {
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { right: 8 } },
         plugins: {
           legend: { display: false },
           tooltip: this.tooltipTheme({
@@ -867,10 +860,12 @@ const Dashboard = {
         scales: {
           x: {
             beginAtZero: true,
+            grace: '8%',
             border: { display: false, dash: [4, 4] },
             grid: { color: 'rgba(148, 163, 184, 0.16)' },
             ticks: {
               precision: 0,
+              maxTicksLimit: 5,
               color: '#64748b',
               font: { family: this.FONT_FAMILY, size: 11 },
               callback: v => isRev ? Utils.currencySymbol() + Utils.num(v) : v
@@ -888,11 +883,12 @@ const Dashboard = {
       }
     });
 
+    const canProd = Auth.can('products');
     boardEl.innerHTML = best.slice(0, 5).map((b, i) => {
       const share = isRev ? b.revenueShare : b.qtyShare;
       const color = barColors[i % barColors.length];
       return `
-        <div class="dash-rank-item">
+        ${canProd ? '<a href="#/products" class="dash-rank-item text-decoration-none text-reset d-block">' : '<div class="dash-rank-item">'}
           <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
             <div class="d-flex align-items-center gap-2 min-w-0">
               <span class="dash-rank-num" style="background:${color}18;color:${color}">${i + 1}</span>
@@ -909,7 +905,7 @@ const Dashboard = {
           <div class="dash-share-track">
             <span class="dash-share-fill" style="width:${Math.max(4, Math.min(100, share))}%;background:${color}"></span>
           </div>
-        </div>`;
+        ${canProd ? '</a>' : '</div>'}`;
     }).join('');
   },
 
@@ -949,6 +945,7 @@ const Dashboard = {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: { padding: { top: 8 } },
           plugins: {
             legend: { display: false },
             tooltip: this.tooltipTheme({
@@ -961,6 +958,7 @@ const Dashboard = {
           scales: {
             y: {
               beginAtZero: true,
+              grace: '12%',
               suggestedMax: 3,
               border: { display: false, dash: [4, 4] },
               grid: { color: 'rgba(148, 163, 184, 0.16)' },
@@ -1011,13 +1009,16 @@ const Dashboard = {
           backgroundColor: catRows.map((_, i) => catColors[i % catColors.length]),
           borderRadius: 7,
           borderSkipped: false,
-          barThickness: 22
+          maxBarThickness: 22,
+          categoryPercentage: 0.72,
+          barPercentage: 0.85
         }]
       },
       options: {
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { right: 8 } },
         plugins: {
           legend: { display: false },
           tooltip: this.tooltipTheme({
@@ -1031,10 +1032,12 @@ const Dashboard = {
         scales: {
           x: {
             beginAtZero: true,
+            grace: '8%',
             border: { display: false, dash: [4, 4] },
             grid: { color: 'rgba(148, 163, 184, 0.16)' },
             ticks: {
               precision: 0,
+              maxTicksLimit: 5,
               color: '#64748b',
               font: { family: this.FONT_FAMILY, size: 11 },
               callback: v => Utils.currencySymbol() + Utils.num(v)
