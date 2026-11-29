@@ -341,7 +341,7 @@ const Products = {
           <div class="img-preview mb-2" id="img-preview"><img src="${Utils.esc(image || Utils.FALLBACK_FOOD_IMAGE)}" alt="${Utils.esc(p.name || 'Product image preview')}" onerror="this.onerror=null;this.src='${Utils.FALLBACK_FOOD_IMAGE}'"></div>
           <input type="file" accept="image/*" class="form-control form-control-sm" id="img-input">
           <button type="button" class="btn btn-link btn-sm text-danger px-0 ${image ? '' : 'd-none'}" id="img-remove"><i class="bi bi-x-circle me-1"></i>Remove image</button>
-          <div class="form-text">JPG/PNG up to 5 MB. Images are resized and stored locally.</div>
+          <div class="form-text">JPG or PNG up to 5 MB.</div>
         </div>
         <div class="col-md-8"><div class="row g-3">
           <div class="col-sm-5"><label class="form-label required">Product ID / SKU</label>

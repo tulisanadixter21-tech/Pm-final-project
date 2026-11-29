@@ -1,7 +1,7 @@
 {
   "name": "Sarap Corner — Inventory & Sales Management System",
   "short_name": "Food IMS",
-  "description": "Offline frontend-only Inventory and Sales Management System for a food business.",
+  "description": "Inventory and Sales Management System for Sarap Corner Food Hub.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

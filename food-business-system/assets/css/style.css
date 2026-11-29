@@ -431,13 +431,13 @@ body {
     0 8px 20px -4px rgba(5, 16, 10, .26),
     0 0 0 1px rgba(255, 255, 255, .15);
 }
-.demo-accounts {
+.quick-accounts {
   background: var(--brand-lighter);
   border: 1px dashed #a7e3bd;
   border-radius: 12px;
   padding: 1rem;
 }
-.demo-chip {
+.quick-chip {
   border: 1px solid #bbe7cb;
   background: #fff;
   border-radius: 999px;
@@ -447,11 +447,11 @@ body {
   cursor: pointer;
   transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
 }
-.demo-chip:hover {
+.quick-chip:hover {
   background: var(--brand-light);
   border-color: #86efac;
 }
-.demo-chip:active {
+.quick-chip:active {
   transform: translateY(1px);
 }
 
@@ -560,13 +560,6 @@ body {
   margin-left: auto;
   font-size: .68rem;
   padding: .25em .55em;
-}
-.sidebar-footer {
-  padding: .85rem 1.15rem;
-  border-top: 1px solid var(--border);
-  background: var(--surface-subtle);
-  white-space: nowrap;
-  overflow: hidden;
 }
 .sidebar-backdrop { display: none; }
 

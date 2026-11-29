@@ -353,14 +353,60 @@ const Prefs = (() => {
         const migrateStaffTriad = localStorage.getItem('fbs_staff_rbac_triad_v1') !== '1';
         const upgradeFracRecipes = localStorage.getItem('fbs_fractional_recipes_v1') !== '1';
         const stripFinished = localStorage.getItem('fbs_supplier_ingredients_only_v2') !== '1';
+        const cleanCopy = localStorage.getItem('fbs_clean_production_copy_v1') !== '1';
         const adminOnlyKeys = new Set(['dashboard', 'reports', 'users', 'settings']);
-        await DB.run(['products', 'categories', 'transactions', 'movements', 'suppliers', 'users'], 'readwrite', async tx => {
+        await DB.run(['products', 'categories', 'transactions', 'movements', 'suppliers', 'users', 'settings', 'customers'], 'readwrite', async tx => {
           const ps = tx.objectStore('products');
           const cs = tx.objectStore('categories');
           const ts = tx.objectStore('transactions');
           const ms = tx.objectStore('movements');
           const ss = tx.objectStore('suppliers');
           const us = tx.objectStore('users');
+          const st = tx.objectStore('settings');
+          const cust = tx.objectStore('customers');
+
+          if (cleanCopy) {
+            const biz = await DB.req(st.get('business'));
+            if (biz && biz.value) {
+              let bChanged = false;
+              if (biz.value.email === 'hello@sarapcorner.example') {
+                biz.value.email = 'hello@sarapcorner.ph';
+                bChanged = true;
+              }
+              if (biz.value.receiptFooter === 'This is not an official receipt. Please come again!') {
+                biz.value.receiptFooter = 'Thank you for dining with us. Please come again!';
+                bChanged = true;
+              }
+              if (bChanged) {
+                await DB.req(st.put(biz));
+                updatedCount++;
+              }
+            }
+            const cleanDemoEmail = em => {
+              if (!em || typeof em !== 'string') return em;
+              if (em.endsWith('.example')) return em.replace(/\.example$/, '.ph');
+              if (em.endsWith('@example.com')) return em.replace(/@example\.com$/, '@mail.ph');
+              return em;
+            };
+            const allSups = await DB.req(ss.getAll());
+            for (const sRec of allSups) {
+              const nextEm = cleanDemoEmail(sRec.email);
+              if (nextEm !== sRec.email) {
+                sRec.email = nextEm;
+                await DB.req(ss.put(sRec));
+                updatedCount++;
+              }
+            }
+            const allCust = await DB.req(cust.getAll());
+            for (const cRec of allCust) {
+              const nextEm = cleanDemoEmail(cRec.email);
+              if (nextEm !== cRec.email) {
+                cRec.email = nextEm;
+                await DB.req(cust.put(cRec));
+                updatedCount++;
+              }
+            }
+          }
 
           // Enforce strict CIA Triad role boundaries on staff accounts (non-destructive)
           const allUsers = await DB.req(us.getAll());
@@ -549,6 +595,7 @@ const Prefs = (() => {
         if (migrateStaffTriad) localStorage.setItem('fbs_staff_rbac_triad_v1', '1');
         if (upgradeFracRecipes) localStorage.setItem('fbs_fractional_recipes_v1', '1');
         if (stripFinished) localStorage.setItem('fbs_supplier_ingredients_only_v2', '1');
+        if (cleanCopy) localStorage.setItem('fbs_clean_production_copy_v1', '1');
       } catch (e) {
         console.warn('IndexedDB ingredient migration skipped:', e);
       }
@@ -574,7 +621,7 @@ const Prefs = (() => {
     setMany(obj) { Object.assign(load(), obj); save(); },
     reset() { cache = Object.assign({}, defaults); save(); },
 
-    /* Demo session (stores the logged-in user ID only - never passwords) */
+    /* User session (stores the signed-in user ID only) */
     getSession() { try { return localStorage.getItem(SESSION_KEY); } catch (_) { return null; } },
     setSession(userId) { try { localStorage.setItem(SESSION_KEY, userId); } catch (_) { /* ignore */ } },
     clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (_) { /* ignore */ } }

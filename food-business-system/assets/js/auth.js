@@ -1,7 +1,5 @@
 /* =========================================================
-   auth.js - Local DEMONSTRATION login & role permissions
-   NOTE: This is not secure authentication. Accounts live only in
-   this browser's IndexedDB. Never use real passwords here.
+   auth.js - Session authentication & role permissions
    ========================================================= */
 'use strict';
 

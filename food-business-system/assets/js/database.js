@@ -136,7 +136,7 @@ const DB = (() => {
 
   function friendlyError(err) {
     if (!err) return 'An unknown storage error occurred.';
-    if (err.name === 'QuotaExceededError') return 'Browser storage is full. Remove large product images or export a backup and reset data.';
+    if (err.name === 'QuotaExceededError') return 'Storage limit reached. Remove large product images to free up space.';
     if (err.name === 'ConstraintError') return 'A record with the same unique value already exists.';
     if (err.name === 'AbortError' && err.message) return err.message;
     return err.message || String(err);

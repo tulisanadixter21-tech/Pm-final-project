@@ -15,7 +15,7 @@ const SampleData = {
       businessName: 'Sarap Corner Food Hub',
       address: '45 Katipunan Avenue, Quezon City, Metro Manila',
       phone: '0917 555 0123',
-      email: 'hello@sarapcorner.example',
+      email: 'hello@sarapcorner.ph',
       currency: 'PHP',
       currencySymbol: '₱',
       lowStockThreshold: 10,
@@ -23,7 +23,7 @@ const SampleData = {
       expiryVerySoonDays: 3,
       expiryCriticalDays: 1,
       receiptHeader: 'Thank you for dining with us!',
-      receiptFooter: 'This is not an official receipt. Please come again!',
+      receiptFooter: 'Thank you for dining with us. Please come again!',
       receiptShowCashier: true
     };
   },
@@ -185,25 +185,25 @@ const SampleData = {
     ];
 
     const customers = [
-      ['Maria Santos', '0917 234 5678', 'maria.santos@example.com', 'Brgy. Loyola Heights, Quezon City'],
-      ['Juan Dela Cruz', '0918 345 6789', 'juan.delacruz@example.com', 'Marikina Heights, Marikina City'],
-      ['Angela Reyes', '0919 456 7890', 'angela.reyes@example.com', 'Cubao, Quezon City'],
-      ['Mark Villanueva', '0920 567 8901', 'mark.v@example.com', 'San Juan City, Metro Manila'],
-      ['Kristine Bautista', '0921 678 9012', 'kbautista@example.com', 'Project 4, Quezon City'],
+      ['Maria Santos', '0917 234 5678', 'maria.santos@mail.ph', 'Brgy. Loyola Heights, Quezon City'],
+      ['Juan Dela Cruz', '0918 345 6789', 'juan.delacruz@mail.ph', 'Marikina Heights, Marikina City'],
+      ['Angela Reyes', '0919 456 7890', 'angela.reyes@mail.ph', 'Cubao, Quezon City'],
+      ['Mark Villanueva', '0920 567 8901', 'mark.v@mail.ph', 'San Juan City, Metro Manila'],
+      ['Kristine Bautista', '0921 678 9012', 'kbautista@mail.ph', 'Project 4, Quezon City'],
       ['Paolo Garcia', '0922 789 0123', '', 'Pasig City, Metro Manila'],
-      ['Liza Mendoza', '0923 890 1234', 'liza.mendoza@example.com', 'Teachers Village, Quezon City']
+      ['Liza Mendoza', '0923 890 1234', 'liza.mendoza@mail.ph', 'Teachers Village, Quezon City']
     ].map((c, i) => ({
       id: 'CUS-' + U.pad(i + 1, 4), name: c[0], phone: c[1], email: c[2], address: c[3],
       dateRegistered: at(-90 + i * 7, 10, 0).toISOString()
     }));
 
     const suppliers = [
-      ['Golden Grain Bakery Supply', 'Ramon Cruz', '0917 111 2233', 'orders@goldengrain.example', 'Malabon City, Metro Manila', ['ING-001', 'ING-004', 'ING-008'], 'active'],
-      ['FreshFarm Poultry Trading', 'Elena Torres', '0918 222 3344', 'sales@freshfarm.example', 'San Jose del Monte, Bulacan', ['ING-002', 'ING-003'], 'active'],
-      ['Metro Beverage Distributors', 'Victor Lim', '0919 333 4455', 'metrobev@example.com', 'Caloocan City, Metro Manila', ['ING-010', 'ING-011', 'ING-012'], 'active'],
-      ['Bella Italia Food Supply', 'Grace Uy', '0920 444 5566', 'grace@bellaitalia.example', 'Makati City, Metro Manila', ['ING-004', 'ING-005'], 'active'],
-      ['Sweet Treats Pastry House', 'Nina Castillo', '0921 555 6677', 'hello@sweettreats.example', 'Quezon City, Metro Manila', ['ING-009'], 'active'],
-      ['Prime Potato Co.', 'Albert Ong', '0922 666 7788', 'albert@primepotato.example', 'Antipolo City, Rizal', ['ING-006', 'ING-007'], 'active'],
+      ['Golden Grain Bakery Supply', 'Ramon Cruz', '0917 111 2233', 'orders@goldengrain.ph', 'Malabon City, Metro Manila', ['ING-001', 'ING-004', 'ING-008'], 'active'],
+      ['FreshFarm Poultry Trading', 'Elena Torres', '0918 222 3344', 'sales@freshfarm.ph', 'San Jose del Monte, Bulacan', ['ING-002', 'ING-003'], 'active'],
+      ['Metro Beverage Distributors', 'Victor Lim', '0919 333 4455', 'metrobev@mail.ph', 'Caloocan City, Metro Manila', ['ING-010', 'ING-011', 'ING-012'], 'active'],
+      ['Bella Italia Food Supply', 'Grace Uy', '0920 444 5566', 'grace@bellaitalia.ph', 'Makati City, Metro Manila', ['ING-004', 'ING-005'], 'active'],
+      ['Sweet Treats Pastry House', 'Nina Castillo', '0921 555 6677', 'hello@sweettreats.ph', 'Quezon City, Metro Manila', ['ING-009'], 'active'],
+      ['Prime Potato Co.', 'Albert Ong', '0922 666 7788', 'albert@primepotato.ph', 'Antipolo City, Rizal', ['ING-006', 'ING-007'], 'active'],
       ['Island Meat Supply', 'Dennis Ramos', '0923 777 8899', '', 'Valenzuela City, Metro Manila', ['ING-002'], 'inactive']
     ].map((s, i) => ({
       id: 'SUP-' + U.pad(i + 1, 3), name: s[0], contactPerson: s[1], phone: s[2], email: s[3], address: s[4],

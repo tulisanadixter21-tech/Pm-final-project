@@ -21,7 +21,7 @@ const App = {
       await DB.open();
       bootMsg.textContent = 'Preparing data…';
       const seeded = await SampleData.seedIfNeeded();
-      if (seeded) console.info('Sample data initialized (first launch).');
+      if (seeded) console.info('Initial store data prepared.');
       await this.loadSettings();
     } catch (err) {
       console.error(err);
@@ -51,7 +51,7 @@ const App = {
     document.getElementById('login-screen').classList.remove('d-none');
     document.getElementById('login-form').reset();
     document.getElementById('login-error').classList.add('d-none');
-    // Demo account shortcuts (from the users store, active accounts only)
+    // Quick sign-in shortcuts (from active accounts)
     const users = (await DB.getAll('users')).filter(u => u.status === 'active').slice(0, 4);
     const chipRole = u => {
       if (u.role === 'admin') return 'Admin';
@@ -60,8 +60,8 @@ const App = {
       if (perms.includes('sales') && !perms.includes('inventory')) return 'POS Cashier';
       return 'Staff';
     };
-    const holder = document.getElementById('demo-accounts');
-    holder.innerHTML = users.map(u => `<button type="button" class="demo-chip" data-u="${Utils.esc(u.username)}" data-p="${Utils.esc(u.password)}">
+    const holder = document.getElementById('quick-accounts');
+    holder.innerHTML = users.map(u => `<button type="button" class="quick-chip" data-u="${Utils.esc(u.username)}" data-p="${Utils.esc(u.password)}">
       <i class="bi bi-${u.role === 'admin' ? 'shield-lock' : 'person'} me-1"></i>${Utils.esc(u.username)} <span class="text-muted">· ${chipRole(u)}</span></button>`).join('')
       || '<span class="small text-muted">No active accounts.</span>';
     setTimeout(() => document.getElementById('login-username').focus(), 50);
@@ -84,8 +84,8 @@ const App = {
         err.classList.remove('d-none');
       } finally { btn.disabled = false; }
     });
-    document.getElementById('demo-accounts').addEventListener('click', e => {
-      const chip = e.target.closest('.demo-chip');
+    document.getElementById('quick-accounts').addEventListener('click', e => {
+      const chip = e.target.closest('.quick-chip');
       if (!chip) return;
       form.username.value = chip.dataset.u;
       form.password.value = chip.dataset.p;
@@ -280,11 +280,6 @@ const App = {
           href: '#/inventory'
         }));
       }
-      const last = Prefs.get('lastBackup');
-      const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86400000) : null;
-      if (Auth.can('settings') && (days === null || days >= 7)) {
-        items.push({ icon: 'cloud-arrow-down', tone: 'blue', title: 'Back up your records', text: last ? `Last backup was ${days} day(s) ago.` : 'No backup has been made yet.', href: '#/settings' });
-      }
       document.getElementById('notif-list').innerHTML = items.length
         ? items.map(n => `<a class="notif-item" href="${n.href}" ${n.invTab ? `data-inv-tab="${n.invTab}"` : ''}><span class="notif-icon tone-${n.tone}"><i class="bi bi-${n.icon}"></i></span>
             <span><span class="d-block fw-semibold">${Utils.esc(n.title)}</span><span class="text-muted small">${Utils.esc(n.text)}</span></span></a>`).join('')
@@ -338,17 +333,17 @@ const App = {
     });
   },
 
-  /* ---------------- Offline / PWA ---------------- */
+  /* ---------------- Connection Status / PWA ---------------- */
   setupNetworkStatus() {
     const el = document.getElementById('network-status');
     const update = () => {
       const online = navigator.onLine;
       el.className = `badge rounded-pill network-badge ${online ? 'online' : 'offline'}`;
-      el.innerHTML = `<i class="bi bi-${online ? 'wifi' : 'wifi-off'}"></i> <span class="d-none d-sm-inline">${online ? 'Online' : 'Offline mode'}</span>`;
-      el.title = online ? 'Connected. All data is still stored locally.' : 'No internet connection. The app keeps working offline.';
+      el.innerHTML = `<i class="bi bi-${online ? 'wifi' : 'wifi-off'}"></i> <span class="d-none d-sm-inline">${online ? 'Online' : 'Offline'}</span>`;
+      el.title = online ? 'System online' : 'Offline mode — changes remain queued on this device.';
     };
     window.addEventListener('online', () => { update(); Utils.toast('Back online.', 'info'); });
-    window.addEventListener('offline', () => { update(); Utils.toast('You are offline. The app will keep working.', 'warning'); });
+    window.addEventListener('offline', () => { update(); Utils.toast('Connection lost — working in offline mode.', 'warning'); });
     update();
   },
 

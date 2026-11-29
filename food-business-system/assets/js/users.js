@@ -1,7 +1,5 @@
 /* =========================================================
    users.js - User Management (Admin & Authorized Staff)
-   NOTE: Local demonstration authentication only. Never store
-   real passwords or sensitive personal information.
    ========================================================= */
 'use strict';
 
