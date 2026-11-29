@@ -710,6 +710,10 @@ body {
   font-weight: 700;
   border: 2px solid #fff;
 }
+.notif-count.is-warning {
+  background: #b45309;
+  color: #fff;
+}
 .notif-menu {
   width: 360px;
   max-width: 92vw;
@@ -861,10 +865,46 @@ body {
   }
 }
 a:hover > .stat-card,
+.inv-kpi-btn:hover > .stat-card,
 .dash-kpi-link:hover > .dash-kpi-card {
   transform: translateY(-2px);
   box-shadow: var(--shadow);
   border-color: #86efac;
+}
+.inv-kpi-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: block;
+  border-radius: var(--radius);
+}
+.inv-kpi-btn:focus-visible {
+  outline: none;
+}
+.inv-kpi-btn:focus-visible > .stat-card {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.inv-kpi-btn.is-active > .stat-card {
+  border-color: var(--brand);
+  background: #f4fbf7;
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  .inv-kpi-btn.is-active > .stat-card,
+  .inv-kpi-btn:focus-visible > .stat-card {
+    outline: 2px solid Highlight;
+  }
 }
 .dash-kpi-link {
   display: block;

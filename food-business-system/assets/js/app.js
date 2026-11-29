@@ -284,6 +284,31 @@ const App = {
     this.refreshNotifications();
   },
 
+  /** Marks post-discard stock alerts for an ingredient as seen so discarding expired stock clears red badges cleanly. */
+  acknowledgeAlertsForProduct(productId, types = ['out', 'low']) {
+    if (!productId) return;
+    const set = this.getReadNotifs();
+    types.forEach(t => set.add(`${t}:${productId}`));
+    this.saveReadNotifs(set);
+  },
+
+  /** Marks active notification keys matching any given prefix (e.g. 'out:', 'exp:') as read. */
+  acknowledgeAlertsByPrefix(prefixes = []) {
+    if (!prefixes.length) return;
+    const set = this.getReadNotifs();
+    let changed = false;
+    (this.lastNotifKeys || []).forEach(k => {
+      if (prefixes.some(pref => k.startsWith(pref)) && !set.has(k)) {
+        set.add(k);
+        changed = true;
+      }
+    });
+    if (changed) {
+      this.saveReadNotifs(set);
+      this.refreshNotifications();
+    }
+  },
+
   async refreshNotifications() {
     try {
       const allActive = (await DB.getAll('products')).filter(p => p.status === 'active');
@@ -291,17 +316,22 @@ const App = {
       const out = ingredients.filter(p => Utils.stockStatus(p).key === 'out');
       const low = ingredients.filter(p => Utils.stockStatus(p).key === 'low');
       const items = [];
-      let expAlertCount = 0;
+      const showExpiry = Auth.can('inventory') && Prefs.get('expiryAlerts') !== false;
+      const showLow = Auth.can('inventory') && Prefs.get('lowStockAlerts') !== false;
+      const coveredByExpiredAlert = new Set();
 
-      if (Auth.can('inventory') && Prefs.get('expiryAlerts') !== false) {
+      if (showExpiry) {
         ingredients.forEach(p => {
           const sum = Utils.productShelfSummary(p);
           if (sum.expiredQty > 0) {
-            expAlertCount++;
+            if (sum.sellableQty <= 0) coveredByExpiredAlert.add(p.id);
             items.push({
               key: `exp:${p.id}:${sum.expiredQty}`,
+              critical: true,
               icon: 'calendar-x', tone: 'red', invTab: 'expiring', prodName: p.name,
-              title: `${p.name}: ${Utils.num(sum.expiredQty)} ${p.unit} expired`,
+              title: sum.sellableQty <= 0
+                ? `${p.name}: ${Utils.num(sum.expiredQty)} ${p.unit} expired (0 usable)`
+                : `${p.name}: ${Utils.num(sum.expiredQty)} ${p.unit} expired`,
               text: 'Discard expired ingredient batch(es) in Inventory.',
               href: '#/inventory'
             });
@@ -309,20 +339,20 @@ const App = {
           const verySoonBatches = sum.batches.filter(b => b.status.key === 'very-soon');
           const nearBatches = sum.batches.filter(b => b.status.key === 'nearing');
           if (verySoonBatches.length) {
-            expAlertCount++;
             const b = verySoonBatches[0];
             items.push({
               key: `vsoon:${p.id}:${b.id}`,
+              critical: true,
               icon: 'hourglass-bottom', tone: 'orange', invTab: 'expiring', prodName: p.name,
               title: `${p.name} expiring very soon (${b.status.daysText})`,
               text: `${Utils.num(sum.expiringVerySoonQty)} ${p.unit} across ${verySoonBatches.length} batch(es) · Exp ${Utils.fmtDate(b.expirationDate)}`,
               href: '#/inventory'
             });
           } else if (nearBatches.length) {
-            expAlertCount++;
             const b = nearBatches[0];
             items.push({
               key: `near:${p.id}:${b.id}`,
+              critical: false,
               icon: 'hourglass-split', tone: 'amber', invTab: 'expiring', prodName: p.name,
               title: `${p.name} nearing expiration (${b.status.daysText})`,
               text: `${Utils.num(sum.nearingQty)} ${p.unit} · Exp ${Utils.fmtDate(b.expirationDate)}`,
@@ -332,16 +362,21 @@ const App = {
         });
       }
 
-      if (Auth.can('inventory') && Prefs.get('lowStockAlerts')) {
-        out.forEach(p => items.push({
-          key: `out:${p.id}`,
-          icon: 'x-octagon', tone: 'red', invTab: 'stock', prodName: p.name,
-          title: `${p.name} has 0 usable stock`,
-          text: Number(p.stock) > 0 ? 'All remaining stock is expired — restock from an assigned supplier.' : 'Restock this item from an assigned supplier.',
-          href: '#/inventory'
-        }));
+      if (showLow) {
+        out.forEach(p => {
+          if (coveredByExpiredAlert.has(p.id)) return;
+          items.push({
+            key: `out:${p.id}`,
+            critical: true,
+            icon: 'x-octagon', tone: 'red', invTab: 'stock', prodName: p.name,
+            title: `${p.name} is out of stock (0 ${p.unit})`,
+            text: Number(p.stock) > 0 ? 'All remaining stock is expired — discard and restock.' : 'Restock this ingredient from an assigned supplier.',
+            href: '#/inventory'
+          });
+        });
         low.forEach(p => items.push({
           key: `low:${p.id}`,
+          critical: false,
           icon: 'exclamation-triangle', tone: 'amber', invTab: 'stock', prodName: p.name,
           title: `${p.name} is low on usable stock`,
           text: `${Utils.num(Utils.sellableStock(p))} ${p.unit} usable left (reorder at ${p.reorderLevel})`,
@@ -359,7 +394,9 @@ const App = {
       }
       if (pruned) this.saveReadNotifs(readSet);
 
-      const unreadCount = items.filter(n => !readSet.has(n.key)).length;
+      const unreadItems = items.filter(n => !readSet.has(n.key));
+      const unreadCount = unreadItems.length;
+      const hasCriticalUnread = unreadItems.some(n => n.critical);
       const markAllBtn = document.getElementById('notif-mark-all');
       if (markAllBtn) markAllBtn.classList.toggle('d-none', unreadCount === 0);
       const notifBtn = document.getElementById('notif-btn');
@@ -379,11 +416,17 @@ const App = {
       const badge = document.getElementById('notif-count');
       badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
       badge.classList.toggle('d-none', unreadCount === 0);
+      badge.classList.toggle('is-warning', unreadCount > 0 && !hasCriticalUnread);
+
       const navBadge = document.getElementById('nav-low-badge');
-      const navCount = Auth.can('inventory') ? (low.length + out.length + expAlertCount) : 0;
+      const navCount = Auth.can('inventory') ? unreadCount : 0;
       if (navBadge) {
-        navBadge.textContent = navCount;
+        navBadge.textContent = navCount > 99 ? '99+' : navCount;
         navBadge.classList.toggle('d-none', navCount === 0);
+        navBadge.classList.toggle('bg-danger', navCount > 0 && hasCriticalUnread);
+        navBadge.classList.toggle('bg-warning', navCount > 0 && !hasCriticalUnread);
+        navBadge.classList.toggle('text-dark', navCount > 0 && !hasCriticalUnread);
+        navBadge.title = navCount > 0 ? `${navCount} unread inventory alert${navCount === 1 ? '' : 's'}` : '';
       }
     } catch (e) { console.warn('Notifications failed', e); }
   },

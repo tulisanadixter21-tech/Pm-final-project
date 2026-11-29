@@ -116,10 +116,10 @@ const Inventory = {
     return 'Kitchen Supply';
   },
 
-  /** Returns a flat list of all active batches across products with shelf-life metadata. */
+  /** Returns a flat list of all active batches across active ingredients with shelf-life metadata. */
   allBatches() {
     const rows = [];
-    this.products.forEach(p => {
+    this.products.filter(p => p.status !== 'inactive').forEach(p => {
       const shelf = Utils.productShelfSummary(p);
       shelf.batches.forEach(b => {
         rows.push({
@@ -143,8 +143,9 @@ const Inventory = {
     let usableValue = 0, expiredValue = 0;
     let expiredBatches = 0, expiringBatches = 0;
     const expiredItems = new Set(), expiringItems = new Set();
+    const activeProducts = this.products.filter(p => p.status !== 'inactive');
 
-    this.products.forEach(p => {
+    activeProducts.forEach(p => {
       counts[Utils.stockStatus(p).key]++;
       const shelf = Utils.productShelfSummary(p);
       usableValue += shelf.sellableQty * p.cost;
@@ -155,50 +156,110 @@ const Inventory = {
       });
     });
 
+    const showExpiryWarn = Prefs.get('expiryAlerts') !== false;
     const tabBadge = document.getElementById('inv-exp-tab-badge');
     if (tabBadge) {
-      const attn = expiredBatches + expiringBatches;
+      const attn = expiredBatches + (showExpiryWarn ? expiringBatches : 0);
       tabBadge.textContent = attn;
       tabBadge.classList.toggle('d-none', attn === 0);
+      tabBadge.classList.toggle('bg-danger', expiredBatches > 0);
+      tabBadge.classList.toggle('bg-warning', expiredBatches === 0 && attn > 0);
+      tabBadge.classList.toggle('text-dark', expiredBatches === 0 && attn > 0);
     }
 
-    const alerts = this.products.filter(p => p.status === 'active' && Utils.stockStatus(p).key !== 'in');
+    const alerts = activeProducts.filter(p => Utils.stockStatus(p).key !== 'in');
     let alertHtml = '';
-    if (expiredBatches > 0 || (expiringBatches > 0 && Prefs.get('expiryAlerts') !== false)) {
+    if (expiredBatches > 0 || (expiringBatches > 0 && showExpiryWarn)) {
       alertHtml += `<div class="alert ${expiredBatches > 0 ? 'alert-soft-danger' : 'alert-soft-orange'} d-flex flex-wrap gap-2 align-items-center mb-2">
-        <i class="bi bi-hourglass-bottom fs-5"></i>
+        <i class="bi bi-${expiredBatches > 0 ? 'calendar-x' : 'hourglass-bottom'} fs-5" aria-hidden="true"></i>
         <div class="flex-grow-1">
           <strong>Ingredient Expiration Alert:</strong>
           ${expiredBatches > 0 ? `<span class="fw-semibold">${expiredBatches} expired batch(es) across ${expiredItems.size} ingredient(s)</span> cannot be used for kitchen prep and should be discarded. ` : ''}
-          ${expiringBatches > 0 ? `<span>${expiringBatches} batch(es) across ${expiringItems.size} ingredient(s) are nearing expiration.</span>` : ''}
+          ${expiringBatches > 0 && showExpiryWarn ? `<span>${expiringBatches} batch(es) across ${expiringItems.size} ingredient(s) are nearing expiration.</span>` : ''}
         </div>
-        <button type="button" class="btn btn-sm ${expiredBatches > 0 ? 'btn-danger' : 'btn-outline-primary'}" id="inv-jump-expiring">Review Batches</button>
+        <div class="d-flex flex-wrap gap-2">
+          ${expiredBatches > 0 ? `<button type="button" class="btn btn-sm btn-danger" id="inv-discard-all-expired"><i class="bi bi-trash3 me-1"></i>Discard All Expired (${expiredBatches})</button>` : ''}
+          <button type="button" class="btn btn-sm ${expiredBatches > 0 ? 'btn-outline-danger' : 'btn-outline-primary'}" id="inv-jump-expiring">Review Batches</button>
+        </div>
       </div>`;
     }
-    if (alerts.length && Prefs.get('lowStockAlerts')) {
-      alertHtml += `<div class="alert alert-soft-warning d-flex gap-2 align-items-start mb-3"><i class="bi bi-exclamation-triangle-fill fs-5"></i>
-        <div><strong>${alerts.length} ingredient(s) / supply item(s) low or out of usable stock:</strong> ${alerts.slice(0, 6).map(p => `${Utils.esc(p.name)} (${Utils.num(Utils.sellableStock(p))} ${Utils.esc(p.unit)} usable)`).join(', ')}${alerts.length > 6 ? '…' : ''}</div></div>`;
+    if (alerts.length && Prefs.get('lowStockAlerts') !== false) {
+      const alertHeading = counts.out > 0 && counts.low === 0
+        ? `Restock Needed — ${counts.out} ingredient(s) out of stock (0 usable):`
+        : counts.low > 0 && counts.out === 0
+          ? `Low Stock — ${counts.low} ingredient(s) at or below reorder level:`
+          : `Stock Alert — ${counts.out} out of stock, ${counts.low} low stock:`;
+      alertHtml += `<div class="alert alert-soft-warning d-flex flex-wrap gap-2 align-items-center mb-3">
+        <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
+        <div class="flex-grow-1"><strong>${alertHeading}</strong> ${alerts.slice(0, 6).map(p => `${Utils.esc(p.name)} (${Utils.num(Utils.sellableStock(p))} ${Utils.esc(p.unit)} usable)`).join(', ')}${alerts.length > 6 ? '…' : ''}</div>
+        <button type="button" class="btn btn-sm btn-outline-dark" id="inv-jump-restock"><i class="bi bi-box-arrow-in-down me-1"></i>View &amp; Restock</button>
+      </div>`;
     }
     const alertEl = document.getElementById('inv-alert');
     alertEl.innerHTML = alertHtml;
     const jump = alertEl.querySelector('#inv-jump-expiring');
     if (jump) jump.addEventListener('click', () => {
-      this.bstate.filter = 'attention';
+      this.bstate = { search: '', filter: 'attention', page: 1 };
       this.view = 'expiring';
       document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('active', x.dataset.view === 'expiring'));
+      if (typeof App !== 'undefined' && App.acknowledgeAlertsByPrefix) App.acknowledgeAlertsByPrefix(['exp:', 'vsoon:', 'near:']);
+      this.renderSummary();
+      this.renderView();
+    });
+    const discAllBtn = alertEl.querySelector('#inv-discard-all-expired');
+    if (discAllBtn) discAllBtn.addEventListener('click', () => this.discardAllExpiredBatches());
+    const jumpRestock = alertEl.querySelector('#inv-jump-restock');
+    if (jumpRestock) jumpRestock.addEventListener('click', () => {
+      const targetFilter = counts.out > 0 && counts.low === 0 ? 'out' : counts.low > 0 && counts.out === 0 ? 'low' : 'low-out';
+      this.state = Object.assign(this.state, { search: '', category: '', status: targetFilter, expiry: '', sort: 'priority', page: 1 });
+      this.view = 'stock';
+      document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('active', x.dataset.view === 'stock'));
+      if (typeof App !== 'undefined' && App.acknowledgeAlertsByPrefix) App.acknowledgeAlertsByPrefix(['out:', 'low:']);
+      this.renderSummary();
       this.renderView();
     });
 
     const isAdmin = Auth.isAdmin();
-    document.getElementById('inv-cards').innerHTML = `
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'check2-circle', tone: 'green', label: 'In Stock', value: counts.in, sub: 'Usable above reorder' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Stock', value: counts.low, sub: 'Usable at/below reorder' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'x-octagon', tone: 'red', label: 'Out of Stock', value: counts.out, sub: 'Zero usable stock' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'hourglass-split', tone: 'orange', label: 'Expiring Soon', value: expiringBatches, sub: `Across ${expiringItems.size} item(s) (≤${Utils.expiryThresholds().near}d)` })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'calendar-x', tone: 'red', label: 'Expired Batches', value: expiredBatches, sub: isAdmin && expiredValue > 0 ? `${Utils.money(expiredValue)} unusable` : (expiredBatches > 0 ? 'Cannot be used in prep' : 'None expired') })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${isAdmin
-        ? Utils.statCard({ icon: 'cash-stack', tone: 'blue', label: 'Usable Value', value: Utils.money(usableValue), sub: `${this.products.length} ingredients & supplies` })
-        : Utils.statCard({ icon: 'boxes', tone: 'blue', label: 'Total Ingredients', value: this.products.length, sub: 'Raw kitchen items tracked' })}</div>`;
+    const activeKpi = this.view === 'stock'
+      ? (['in', 'low', 'out'].includes(this.state.status) ? this.state.status : '')
+      : this.view === 'expiring'
+        ? (['expiring', 'expired'].includes(this.bstate.filter) ? this.bstate.filter : '')
+        : '';
+    const kpiBtn = (filterKey, cardHtml) =>
+      `<button type="button" class="inv-kpi-btn ${activeKpi === filterKey ? 'is-active' : ''}" data-kpi-filter="${filterKey}">${cardHtml}</button>`;
+
+    const cardsEl = document.getElementById('inv-cards');
+    cardsEl.innerHTML = `
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('in', Utils.statCard({ icon: 'check2-circle', tone: 'green', label: 'In Stock', value: counts.in, sub: 'Usable above reorder' }))}</div>
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('low', Utils.statCard({ icon: counts.low > 0 ? 'exclamation-triangle' : 'check2-circle', tone: counts.low > 0 ? 'amber' : 'gray', label: 'Low Stock', value: counts.low, sub: counts.low > 0 ? 'At/below reorder' : 'None low' }))}</div>
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('out', Utils.statCard({ icon: counts.out > 0 ? 'x-octagon' : 'check2-circle', tone: counts.out > 0 ? 'red' : 'green', label: 'Out of Stock', value: counts.out, sub: counts.out > 0 ? 'Zero usable · restock' : 'None out of stock' }))}</div>
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('expiring', Utils.statCard({ icon: 'hourglass-split', tone: expiringBatches > 0 ? 'orange' : 'gray', label: 'Expiring Soon', value: expiringBatches, sub: expiringBatches > 0 ? `Across ${expiringItems.size} item(s) (≤${Utils.expiryThresholds().near}d)` : 'None nearing expiry' }))}</div>
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('expired', Utils.statCard({ icon: expiredBatches > 0 ? 'calendar-x' : 'shield-check', tone: expiredBatches > 0 ? 'red' : 'green', label: 'Expired Batches', value: expiredBatches, sub: expiredBatches > 0 ? (isAdmin && expiredValue > 0 ? `${Utils.money(expiredValue)} unusable` : 'Discard required') : 'None expired' }))}</div>
+      <div class="col-6 col-md-4 col-xl-2">${kpiBtn('all', isAdmin
+        ? Utils.statCard({ icon: 'cash-stack', tone: 'blue', label: 'Usable Value', value: Utils.money(usableValue), sub: `${activeProducts.length} active ingredients` })
+        : Utils.statCard({ icon: 'boxes', tone: 'blue', label: 'Total Ingredients', value: activeProducts.length, sub: 'Active kitchen items' }))}</div>`;
+
+    cardsEl.querySelectorAll('[data-kpi-filter]').forEach(btn => btn.addEventListener('click', () => {
+      const f = btn.dataset.kpiFilter;
+      if (f === 'expiring' || f === 'expired') {
+        this.view = 'expiring';
+        this.bstate = { search: '', filter: f, page: 1 };
+        if (typeof App !== 'undefined' && App.acknowledgeAlertsByPrefix) {
+          App.acknowledgeAlertsByPrefix(f === 'expired' ? ['exp:'] : ['vsoon:', 'near:']);
+        }
+      } else {
+        const nextStatus = (f === 'all' || (this.view === 'stock' && this.state.status === f)) ? '' : f;
+        this.view = 'stock';
+        this.state = Object.assign(this.state, { search: '', category: '', status: nextStatus, expiry: '', page: 1 });
+        if (typeof App !== 'undefined' && App.acknowledgeAlertsByPrefix) {
+          if (f === 'out') App.acknowledgeAlertsByPrefix(['out:']);
+          if (f === 'low') App.acknowledgeAlertsByPrefix(['low:']);
+        }
+      }
+      document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('active', x.dataset.view === this.view));
+      this.renderSummary();
+      this.renderView();
+    }));
   },
 
   renderView() {
@@ -254,7 +315,12 @@ const Inventory = {
               <input type="search" class="form-control" id="inv-search" aria-label="Search ingredients by name or SKU" placeholder="Search by ingredient name or SKU / ID…" value="${Utils.esc(s.search)}"></div>
             <select class="form-select" id="inv-cat" aria-label="Filter by category"><option value="">All categories</option>${this.categories.map(c => `<option value="${c.id}">${Utils.esc(c.name)}</option>`).join('')}</select>
             <select class="form-select" id="inv-status" aria-label="Filter by stock status">
-              <option value="">All stock status</option><option value="in">In Stock</option><option value="low">Low Stock</option><option value="out">Out of Stock</option></select>
+              <option value="">All stock status</option>
+              <option value="low-out">Needs Restock (Low &amp; Out)</option>
+              <option value="out">Out of Stock</option>
+              <option value="low">Low Stock</option>
+              <option value="in">In Stock</option>
+            </select>
             <select class="form-select" id="inv-expiry" aria-label="Filter by expiration status" title="Filter by expiration status">
               <option value="">All Shelf-Life</option>
               <option value="expiring">Expiring Soon (Nearing / Very Soon)</option>
@@ -271,6 +337,7 @@ const Inventory = {
               <option value="name-desc">Sort: Name (Z–A)</option>
               <option value="value-desc">Sort: Stock Value (High–Low)</option>
             </select>
+            <button type="button" class="btn btn-light ${(s.search || s.category || s.status || s.expiry) ? '' : 'd-none'}" id="inv-clear-filters"><i class="bi bi-x-circle me-1"></i>Clear</button>
           </div>
         </div>
       </div>
@@ -282,11 +349,23 @@ const Inventory = {
     box.querySelector('#inv-expiry').value = s.expiry;
     box.querySelector('#inv-sort').value = s.sort || 'priority';
 
-    box.querySelector('#inv-search').addEventListener('input', Utils.debounce(e => { s.search = e.target.value.trim(); s.page = 1; this.drawStock(); }));
-    box.querySelector('#inv-cat').addEventListener('change', e => { s.category = e.target.value; s.page = 1; this.drawStock(); });
-    box.querySelector('#inv-status').addEventListener('change', e => { s.status = e.target.value; s.page = 1; this.drawStock(); });
-    box.querySelector('#inv-expiry').addEventListener('change', e => { s.expiry = e.target.value; s.page = 1; this.drawStock(); });
+    const syncClearBtn = () => {
+      const hasFilter = Boolean(s.search || s.category || s.status || s.expiry);
+      const cb = box.querySelector('#inv-clear-filters');
+      if (cb) cb.classList.toggle('d-none', !hasFilter);
+      this.renderSummary();
+    };
+
+    box.querySelector('#inv-search').addEventListener('input', Utils.debounce(e => { s.search = e.target.value.trim(); s.page = 1; syncClearBtn(); this.drawStock(); }));
+    box.querySelector('#inv-cat').addEventListener('change', e => { s.category = e.target.value; s.page = 1; syncClearBtn(); this.drawStock(); });
+    box.querySelector('#inv-status').addEventListener('change', e => { s.status = e.target.value; s.page = 1; syncClearBtn(); this.drawStock(); });
+    box.querySelector('#inv-expiry').addEventListener('change', e => { s.expiry = e.target.value; s.page = 1; syncClearBtn(); this.drawStock(); });
     box.querySelector('#inv-sort').addEventListener('change', e => { s.sort = e.target.value; s.page = 1; this.drawStock(); });
+    box.querySelector('#inv-clear-filters').addEventListener('click', () => {
+      Object.assign(s, { search: '', category: '', status: '', expiry: '', page: 1 });
+      this.renderSummary();
+      this.renderStock();
+    });
 
     box.querySelector('#inv-view-toggle').addEventListener('click', e => {
       const btn = e.target.closest('[data-ivmode]');
@@ -340,11 +419,14 @@ const Inventory = {
   filteredStock() {
     const s = this.state, q = s.search.toLowerCase();
     const order = { out: 0, low: 1, in: 2 };
-    const list = this.products.filter(p =>
-      (!q || [p.id, p.name, this.catName(p.categoryId, p)].join(' ').toLowerCase().includes(q)) &&
-      (!s.category || p.categoryId === s.category) &&
-      (!s.status || Utils.stockStatus(p).key === s.status) &&
-      this.matchesExpiryFilter(p, s.expiry));
+    const list = this.products.filter(p => {
+      const stKey = Utils.stockStatus(p).key;
+      const matchStatus = !s.status || (s.status === 'low-out' ? stKey !== 'in' : stKey === s.status);
+      return (!q || [p.id, p.name, this.catName(p.categoryId, p)].join(' ').toLowerCase().includes(q)) &&
+        (!s.category || p.categoryId === s.category) &&
+        matchStatus &&
+        this.matchesExpiryFilter(p, s.expiry);
+    });
 
     const sortMode = s.sort || 'priority';
     list.sort((a, b) => {
@@ -380,7 +462,7 @@ const Inventory = {
         <div class="card">
           <div class="table-wrap"><table class="table table-hover"><thead><tr>
             <th>Ingredient ID</th><th>Ingredient Name</th><th>Category</th>
-            <th class="text-end">Available</th><th class="text-end">Reorder</th><th>Unit</th>
+            <th class="text-end">Usable</th><th class="text-end">Reorder</th><th>Unit</th>
             <th>Stock Status</th><th>Next Expiration &amp; Shelf Life</th><th>Last Updated</th><th class="text-end">Actions</th>
           </tr></thead>
           <tbody id="inv-tbody">${pg.items.length ? pg.items.map(p => this.stockRowHTML(p)).join('')
@@ -401,7 +483,7 @@ const Inventory = {
     const shelf = Utils.productShelfSummary(p);
     const eb = shelf.earliestBatch;
     const cat = this.catName(p.categoryId, p);
-    const stockCostVal = Utils.round2(p.stock * p.cost);
+    const stockCostVal = Utils.round2(shelf.sellableQty * p.cost);
     const fallbackImg = Utils.fallbackImageFor(p);
 
     let expiryBlock = '';
@@ -447,14 +529,14 @@ const Inventory = {
 
             <div class="prod-card-metrics">
               <div>
-                <div class="prod-metric-label">Available Stock</div>
-                <div class="prod-metric-price">${Utils.num(p.stock)} <span class="fw-normal small text-muted">${Utils.esc(p.unit)}</span></div>
-                <div class="cell-sub">${shelf.expiredQty > 0 ? `<span class="text-danger fw-semibold">${Utils.num(shelf.sellableQty)} usable</span>` : `Usable: ${Utils.num(shelf.sellableQty)}`}</div>
+                <div class="prod-metric-label">Usable Stock</div>
+                <div class="prod-metric-price">${Utils.num(shelf.sellableQty)} <span class="fw-normal small text-muted">${Utils.esc(p.unit)}</span></div>
+                <div class="cell-sub">${shelf.expiredQty > 0 ? `<span class="text-danger fw-semibold">+${Utils.num(shelf.expiredQty)} expired</span>` : `On hand: ${Utils.num(p.stock)}`}</div>
               </div>
               <div class="text-end">
                 <div class="prod-metric-label">${isAdmin ? 'Reorder / Value' : 'Reorder Level'}</div>
                 <div class="prod-metric-stock">≤ ${p.reorderLevel} <span class="fw-normal small text-muted">${Utils.esc(p.unit)}</span></div>
-                ${isAdmin ? `<div class="cell-sub">Value: ${Utils.money(stockCostVal)}</div>` : `<div class="cell-sub">${shelf.batches.length} active batch(es)</div>`}
+                ${isAdmin ? `<div class="cell-sub">Usable: ${Utils.money(stockCostVal)}</div>` : `<div class="cell-sub">${shelf.batches.length} active batch(es)</div>`}
               </div>
             </div>
 
@@ -513,8 +595,8 @@ const Inventory = {
       <td><div class="d-flex align-items-center gap-2">${Utils.productThumb(p)}
         <div><div class="cell-title">${Utils.esc(p.name)}</div>${isAdmin ? `<div class="cell-sub">Cost: ${Utils.money(p.cost)}/${Utils.esc(p.unit)}</div>` : ''}</div></div></td>
       <td>${Utils.esc(this.catName(p.categoryId, p))}</td>
-      <td class="text-end"><div class="fw-semibold">${Utils.num(p.stock)}</div>
-        ${shelf.expiredQty > 0 ? `<div class="cell-sub text-danger">${Utils.num(shelf.sellableQty)} usable</div>` : ''}</td>
+      <td class="text-end"><div class="fw-semibold">${Utils.num(shelf.sellableQty)}</div>
+        ${shelf.expiredQty > 0 ? `<div class="cell-sub text-danger">+${Utils.num(shelf.expiredQty)} expired</div>` : ''}</td>
       <td class="text-end">${p.reorderLevel}</td>
       <td>${Utils.esc(p.unit)}</td>
       <td>${Utils.stockBadge(p)}</td>
@@ -538,6 +620,7 @@ const Inventory = {
   renderExpiringView() {
     const s = this.bstate;
     const th = Utils.expiryThresholds();
+    const expBatchesCount = this.allBatches().filter(b => b.status.key === 'expired').length;
     const box = document.getElementById('inv-view');
     box.innerHTML = `<div class="card">
       <div class="card-body border-bottom">
@@ -560,7 +643,10 @@ const Inventory = {
             <button type="button" class="btn btn-sm ${s.filter === 'expired' ? 'btn-primary' : 'btn-light'}" data-bf="expired">Expired</button>
             <button type="button" class="btn btn-sm ${s.filter === 'safe' ? 'btn-primary' : 'btn-light'}" data-bf="safe">Safe</button>
           </div>
-          ${Auth.isAdmin() ? '<div class="ms-auto"><button type="button" class="btn btn-light" id="bat-export"><i class="bi bi-filetype-csv me-1"></i>Export Batches CSV</button></div>' : ''}
+          <div class="ms-auto d-flex flex-wrap gap-2">
+            ${expBatchesCount > 0 ? `<button type="button" class="btn btn-danger btn-sm" id="bat-discard-all-expired"><i class="bi bi-trash3 me-1"></i>Discard All Expired (${expBatchesCount})</button>` : ''}
+            ${Auth.isAdmin() ? '<button type="button" class="btn btn-light btn-sm" id="bat-export"><i class="bi bi-filetype-csv me-1"></i>Export Batches CSV</button>' : ''}
+          </div>
         </div>
       </div>
       <div class="table-wrap"><table class="table table-hover"><thead><tr>
@@ -579,8 +665,11 @@ const Inventory = {
         x.classList.toggle('btn-primary', x === b);
         x.classList.toggle('btn-light', x !== b);
       });
+      this.renderSummary();
       this.drawExpiringTable();
     });
+    const batDiscAllBtn = box.querySelector('#bat-discard-all-expired');
+    if (batDiscAllBtn) batDiscAllBtn.addEventListener('click', () => this.discardAllExpiredBatches());
     const batExpBtn = box.querySelector('#bat-export');
     if (batExpBtn) batExpBtn.addEventListener('click', () => this.exportBatchesCSV(this.filteredBatches()));
     Utils.bindPager(box.querySelector('#bat-pager'), p => { s.page = p; this.drawExpiringTable(); });
@@ -882,6 +971,10 @@ const Inventory = {
     const shelf = Utils.productShelfSummary(p);
     const todayStr = Utils.dateKey(new Date());
     const defaultExpStr = Utils.dateKey(Utils.addDays(new Date(), Number(p.defaultShelfLifeDays) > 0 ? Number(p.defaultShelfLifeDays) : 7));
+    if (mode === 'discard' && !preselectedBatchId) {
+      const firstExp = shelf.batches.find(b => b.status.key === 'expired');
+      if (firstExp) preselectedBatchId = firstExp.id;
+    }
     const selectedBatch = preselectedBatchId ? shelf.batches.find(b => b.id === preselectedBatchId) : null;
 
     const m = Utils.modal({
@@ -992,15 +1085,88 @@ const Inventory = {
           supplierId: selectedSup ? selectedSup.id : '',
           supplierName: selectedSup ? selectedSup.name : ''
         });
-        Utils.toast(`${cfg.title} recorded. ${p.name}: ${res.previousStock} → ${res.newStock} ${p.unit}.`);
+        if (mode === 'discard' && typeof App !== 'undefined' && App.acknowledgeAlertsForProduct) {
+          App.acknowledgeAlertsForProduct(p.id, ['out', 'low']);
+        }
+        const postDiscardZero = mode === 'discard' && res.newStock <= 0;
+        Utils.toast(postDiscardZero
+          ? `Expired/discarded stock removed. ${p.name} now has 0 ${p.unit} (Out of Stock — restock when ready).`
+          : `${cfg.title} recorded. ${p.name}: ${res.previousStock} → ${res.newStock} ${p.unit}.`);
         m.close();
         await this.load();
-        App.dataChanged();
+        await App.dataChanged();
       } catch (err) {
         Utils.toast(DB.friendlyError(err), 'danger');
         btn.disabled = false;
       }
     });
+  },
+
+  /**
+   * Atomically discards all expired batches across active raw ingredients in one transaction,
+   * preserving non-expired batches, recording movement history, and acknowledging depleted alerts.
+   */
+  async discardAllExpiredBatches() {
+    const expiredRows = this.allBatches().filter(b => b.status.key === 'expired');
+    if (!expiredRows.length) {
+      Utils.toast('No expired batches to discard.', 'info');
+      return;
+    }
+    const itemCount = new Set(expiredRows.map(b => b.productId)).size;
+    const ok = await Utils.confirm({
+      title: 'Discard all expired batches',
+      danger: true,
+      confirmText: `Discard ${expiredRows.length} Expired Batch${expiredRows.length === 1 ? '' : 'es'}`,
+      message: `Discard <strong>${expiredRows.length} expired batch${expiredRows.length === 1 ? '' : 'es'}</strong> across <strong>${itemCount} ingredient${itemCount === 1 ? '' : 's'}</strong>?<br>
+        <span class="small text-muted">Safe and non-expired batches will not be affected, and every write-off will be recorded in Movement History.</span>`
+    });
+    if (!ok) return;
+    try {
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const touchedIds = [];
+      await DB.run(['products', 'movements'], 'readwrite', async tx => {
+        const ps = tx.objectStore('products'), ms = tx.objectStore('movements');
+        const allProds = await DB.req(ps.getAll());
+        const movKeys = await DB.req(ms.getAllKeys());
+        let movSeq = movKeys.reduce((mx, k) => Math.max(mx, parseInt(String(k).replace(/\D/g, ''), 10) || 0), 0);
+
+        for (const p of allProds) {
+          if (!(p.isIngredient || String(p.id || '').startsWith('ING-')) || p.status === 'inactive') continue;
+          Utils.ensureProductBatches(p, now);
+          const expBatches = (p.batches || []).filter(b => b.qty > 0.0005 && Utils.batchShelfStatus(b.expirationDate, now).key === 'expired');
+          if (!expBatches.length) continue;
+          const prev = p.stock;
+          const removedQty = Utils.roundQty(expBatches.reduce((s, b) => s + b.qty, 0));
+          const removedIds = expBatches.map(b => b.id).join(', ');
+          p.batches = Utils.sortBatchesFEFO((p.batches || []).filter(b => b.qty > 0.0005 && Utils.batchShelfStatus(b.expirationDate, now).key !== 'expired'));
+          p.stock = Utils.roundQty(p.batches.reduce((s, b) => s + b.qty, 0));
+          p.updatedAt = nowIso;
+          await DB.req(ps.put(p));
+          await DB.req(ms.add(this.buildMovement({
+            id: 'MOV-' + Utils.pad(++movSeq, 6),
+            product: p,
+            type: 'Expired / Discarded',
+            quantity: removedQty,
+            previousStock: prev,
+            newStock: p.stock,
+            reason: `Expired (past expiration date) [Batch: ${removedIds}]`,
+            date: nowIso,
+            batchId: removedIds,
+            expirationDate: expBatches[0].expirationDate || ''
+          })));
+          touchedIds.push(p.id);
+        }
+      });
+      if (typeof App !== 'undefined' && App.acknowledgeAlertsForProduct) {
+        touchedIds.forEach(id => App.acknowledgeAlertsForProduct(id, ['out', 'low']));
+      }
+      await this.load();
+      await App.dataChanged();
+      Utils.toast(`Discarded ${expiredRows.length} expired batch${expiredRows.length === 1 ? '' : 'es'} across ${touchedIds.length} ingredient${touchedIds.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      Utils.toast(DB.friendlyError(err), 'danger');
+    }
   },
 
   /**

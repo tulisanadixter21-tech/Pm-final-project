@@ -263,7 +263,8 @@ const Reports = {
   renderKPIs(txns) {
     const showSales = this.canSeeSales();
     const isIngReport = ['inventory', 'low-stock', 'expiration', 'supplier-log'].includes(this.state.type);
-    const ings = (isIngReport && this.state.category) ? this.ingredients.filter(p => p.categoryId === this.state.category) : this.ingredients;
+    const ings = ((isIngReport && this.state.category) ? this.ingredients.filter(p => p.categoryId === this.state.category) : this.ingredients)
+      .filter(p => p.status !== 'inactive');
     let inStock = 0, low = 0, out = 0, invCost = 0, expBatches = 0;
     ings.forEach(p => {
       const st = Utils.stockStatus(p).key;
@@ -274,11 +275,13 @@ const Reports = {
       invCost += shelf.sellableQty * p.cost;
       expBatches += shelf.batches.filter(b => b.status.key === 'expired').length;
     });
+    const hasCritIng = out > 0 || expBatches > 0;
+    const hasWarnIng = low > 0;
     if (!showSales) {
       document.getElementById('rep-kpis').innerHTML = `
         <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'boxes', tone: 'teal', label: 'Raw Ingredients', value: Utils.num(ings.length), sub: `${inStock} in usable stock` })}</div>
-        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low Usable Stock', value: Utils.num(low), sub: 'At or below reorder level' })}</div>
-        <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'calendar-x', tone: 'red', label: 'Zero Usable / Exp Batches', value: `${out} / ${expBatches}`, sub: `${out} zero usable · ${expBatches} exp batch` })}</div>
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: hasWarnIng ? 'exclamation-triangle' : 'check2-circle', tone: hasWarnIng ? 'amber' : 'gray', label: 'Low Usable Stock', value: Utils.num(low), sub: hasWarnIng ? 'At or below reorder level' : 'None low' })}</div>
+        <div class="col-6 col-xl-3">${Utils.statCard({ icon: hasCritIng ? 'calendar-x' : 'shield-check', tone: hasCritIng ? 'red' : 'green', label: 'Zero Usable / Exp Batches', value: `${out} / ${expBatches}`, sub: `${out} zero usable · ${expBatches} exp batch` })}</div>
         <div class="col-6 col-xl-3">${Utils.statCard({ icon: 'box-seam', tone: 'gray', label: 'Usable Inv. Value', value: Utils.money(invCost), sub: 'Excludes expired batches' })}</div>`;
       return;
     }
@@ -292,7 +295,7 @@ const Reports = {
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'receipt', tone: 'blue', label: 'Transactions & Avg', value: Utils.num(tot.count), sub: `Avg. order ${Utils.money(tot.avgOrder)}` })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'bag-check', tone: 'purple', label: 'Products Sold', value: Utils.num(tot.items), sub: this.fmtDeltaBadge(cmp.deltas.items) })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'trophy', tone: 'teal', label: 'Best-Seller (Qty)', value: bestByQty ? Utils.esc(bestByQty.name) : '—', sub: bestByQty ? `${Utils.num(bestByQty.qty)} sold · Top rev: ${Utils.esc(bestByRev.name)}` : 'No sales in range' })}</div>
-      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'exclamation-triangle', tone: 'amber', label: 'Low / Out / Exp Batches', value: `${low} / ${out} / ${expBatches}`, sub: `${low} low · ${out} out · ${expBatches} exp batch` })}</div>
+      <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: hasCritIng ? 'exclamation-octagon' : hasWarnIng ? 'exclamation-triangle' : 'check2-circle', tone: hasCritIng ? 'red' : hasWarnIng ? 'amber' : 'green', label: 'Low / Out / Exp Batches', value: `${low} / ${out} / ${expBatches}`, sub: `${low} low · ${out} out · ${expBatches} exp batch` })}</div>
       <div class="col-6 col-md-4 col-xl-2">${Utils.statCard({ icon: 'box-seam', tone: 'gray', label: 'Usable Inv. Value', value: Utils.money(invCost), sub: `${ings.length} ingredients & supplies` })}</div>`;
   },
 
@@ -598,7 +601,7 @@ const Reports = {
     if (type === 'expiration') {
       const rows = [];
       this.ingredients
-        .filter(p => !catFilter || p.categoryId === catFilter)
+        .filter(p => p.status !== 'inactive' && (!catFilter || p.categoryId === catFilter))
         .forEach(p => {
           const sum = Utils.productShelfSummary(p);
           sum.batches.forEach(b => {
@@ -701,7 +704,7 @@ const Reports = {
 
     // Inventory & Low Stock reports (Raw Ingredients — expired stock excluded from usable stock)
     const list = this.ingredients
-      .filter(p => (!catFilter || p.categoryId === catFilter) && (type !== 'low-stock' || Utils.stockStatus(p).key !== 'in'))
+      .filter(p => (type !== 'low-stock' || p.status !== 'inactive') && (!catFilter || p.categoryId === catFilter) && (type !== 'low-stock' || Utils.stockStatus(p).key !== 'in'))
       .map(p => {
         const shelf = Utils.productShelfSummary(p);
         return {

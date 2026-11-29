@@ -315,9 +315,7 @@ const Dashboard = {
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
               <h2 class="card-title-sm mb-0"><i class="bi bi-hourglass-split text-warning me-1"></i>Shelf-Life &amp; Expiry Watchlist</h2>
               <div class="d-flex flex-wrap gap-1 align-items-center">
-                <span class="badge badge-soft-danger" title="Expired batches">${Utils.num(expBatchCount)} Expired</span>
-                <span class="badge badge-soft-orange" title="Expiring very soon">${Utils.num(verySoonBatchCount)} Very Soon</span>
-                <span class="badge badge-soft-warning" title="Nearing expiration">${Utils.num(nearBatchCount)} Nearing</span>
+                ${this.expiryHeaderBadges(expBatchCount, verySoonBatchCount, nearBatchCount)}
                 ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft ms-1" id="dash-manage-expiry">Batches</a>' : ''}
               </div>
             </div>
@@ -360,9 +358,7 @@ const Dashboard = {
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
               <h2 class="card-title-sm mb-0"><i class="bi bi-hourglass-split text-warning me-1"></i>Shelf-Life &amp; Expiry Watchlist</h2>
               <div class="d-flex flex-wrap gap-1 align-items-center">
-                <span class="badge badge-soft-danger">${Utils.num(expBatchCount)} Expired</span>
-                <span class="badge badge-soft-orange">${Utils.num(verySoonBatchCount)} Very Soon</span>
-                <span class="badge badge-soft-warning">${Utils.num(nearBatchCount)} Nearing</span>
+                ${this.expiryHeaderBadges(expBatchCount, verySoonBatchCount, nearBatchCount)}
                 ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft ms-1" id="dash-manage-expiry">Batches</a>' : ''}
               </div>
             </div>
@@ -377,8 +373,8 @@ const Dashboard = {
       </div>
 
       <div class="row g-3">
-        <div class="col-xl-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><h2 class="card-title-sm mb-0">Low / Expired Ingredients</h2>
-            ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft">Manage</a>' : ''}</div>
+        <div class="col-xl-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><h2 class="card-title-sm mb-0">Low / Out-of-Stock Ingredients</h2>
+            ${Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft" data-inv-filter="low-out">Manage</a>' : ''}</div>
           <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Ingredient</th><th class="text-end">Usable</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
           <tbody>${this.lowRows()}</tbody></table></div></div></div>
         <div class="col-xl-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><h2 class="card-title-sm mb-0">Menu Servings Status</h2>
@@ -1096,7 +1092,7 @@ const Dashboard = {
     }
 
     if (this.opsTab === 'low') {
-      actEl.innerHTML = Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft">Restock</a>' : '';
+      actEl.innerHTML = Auth.can('inventory') ? '<a href="#/inventory" class="btn btn-sm btn-soft" data-inv-filter="low-out">Restock</a>' : '';
       bodyEl.innerHTML = `
         <table class="table table-sm table-hover">
           <thead><tr><th>Ingredient</th><th class="text-end">Usable</th><th class="text-end">Reorder</th><th>Status</th></tr></thead>
@@ -1111,6 +1107,15 @@ const Dashboard = {
         <thead><tr><th>Transaction</th><th>Date &amp; Time</th><th class="text-end">Items</th><th class="text-end">Total</th></tr></thead>
         <tbody>${this.recentRows()}</tbody>
       </table>`;
+  },
+
+  expiryHeaderBadges(expCount, verySoonCount, nearCount) {
+    const parts = [];
+    if (expCount > 0) parts.push(`<span class="badge badge-soft-danger" title="Expired batches">${Utils.num(expCount)} Expired</span>`);
+    if (verySoonCount > 0) parts.push(`<span class="badge badge-soft-orange" title="Expiring very soon">${Utils.num(verySoonCount)} Very Soon</span>`);
+    if (nearCount > 0) parts.push(`<span class="badge badge-soft-warning" title="Nearing expiration">${Utils.num(nearCount)} Nearing</span>`);
+    if (!parts.length) return '<span class="badge badge-soft-success"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>All Batches Safe</span>';
+    return parts.join('');
   },
 
   expirationRows(expBatches) {
