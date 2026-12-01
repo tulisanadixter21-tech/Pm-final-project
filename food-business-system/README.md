@@ -32,5 +32,5 @@ Open `http://localhost:8080/` in Chrome, Edge, or Firefox.
 | Username | Password | Role | Landing Route | Assigned Modules |
 | :--- | :--- | :--- | :--- | :--- |
 | `admin` | `admin123` | **Administrator** | `#/dashboard` | All 8 modules (`Dashboard`, `Products`, `Inventory`, `Sales`, `Suppliers`, `Reports`, `User Management`, `Settings`) |
-| `cashier` | `staff123` | **POS Cashier · Staff** | `#/sales` | `Sales` only (POS checkout & own shift receipts; Void & CSV export restricted to Admin) |
+| `cashier` | `staff123` | **POS Cashier · Staff** | `#/sales` | `Point of Sale` only (counter checkout & receipt printing; Transaction History, Void & CSV export restricted to Admin) |
 | `inventory` | `staff123` | **Inventory & Kitchen · Staff** | `#/inventory` | `Inventory`, `Products` (`Make` servings & recipe view), `Suppliers` (view & stock log) |

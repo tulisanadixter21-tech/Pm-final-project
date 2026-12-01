@@ -8,7 +8,7 @@
 
 const Reports = {
   title: 'Reports',
-  subtitle: 'Analyze sales trends, period comparisons, best-sellers, slow-moving products and shelf-life status',
+  subtitle: '',
   state: { type: 'daily', preset: '30', from: '', to: '', search: '', category: '', bestSort: 'qty', page: 1 },
 
   TYPES: [
@@ -41,12 +41,6 @@ const Reports = {
     const allowed = this.allowedTypes();
     if (!allowed.some(t => t.key === this.state.type)) {
       this.state.type = allowed[0].key;
-    }
-    const subEl = document.getElementById('page-subtitle');
-    if (subEl) {
-      subEl.textContent = showSales
-        ? 'Analyze sales trends, period comparisons, best-sellers, slow-moving products and shelf-life status'
-        : 'Analyze raw ingredient stock levels, low-stock alerts, batch shelf life and supplier restock logs';
     }
     const [allProducts, categories, rawTxns, movements, suppliers] = await Promise.all([
       DB.getAll('products'), DB.getAll('categories'), DB.getAll('transactions'), DB.getAll('movements'), DB.getAll('suppliers')
@@ -131,7 +125,6 @@ const Reports = {
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
               <span><i class="bi bi-trophy text-success me-1"></i>Best-Selling Products Ranking</span>
-              <span class="small text-muted fw-normal">By Quantity &amp; Revenue</span>
             </div>
             <div class="table-wrap">
               <table class="table table-sm table-hover">
@@ -145,7 +138,6 @@ const Reports = {
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
               <span><i class="bi bi-graph-down-arrow text-secondary me-1"></i>Slow-Moving Products</span>
-              <span class="small text-muted fw-normal">Lowest turnover in selected period</span>
             </div>
             <div class="table-wrap">
               <table class="table table-sm table-hover">
@@ -341,7 +333,6 @@ const Reports = {
                 <div>${this.fmtDeltaBadge(cmp.deltas.items)}</div>
               </div>
             </div>
-            ${!cmp.sufficientForComparison ? `<div class="small text-muted mt-2"><i class="bi bi-info-circle me-1"></i>Note: Insufficient sales history in one of the compared periods to compute all percentage changes. Statistics are never fabricated.</div>` : ''}
           </div>
         </div>
         <div class="col-lg-5">
@@ -360,12 +351,8 @@ const Reports = {
                   <div class="cell-sub">${Utils.money(peaks.peakHour.revenue)} · ${peaks.peakHour.count} txns (${peaks.peakHour.items} units)</div>
                 </div>
               </div>
-              <div class="cell-sub mt-2">Computed from ${peaks.validTimestamps} timestamped completed transactions across ${peaks.distinctDays} distinct days.${voidedCount > 0 ? ` (${voidedCount} voided/cancelled excluded)` : ''}</div>
             ` : `
-              <div class="small text-muted">
-                <i class="bi bi-exclamation-circle me-1"></i><strong>Insufficient sales history for peak day/hour trends:</strong>
-                Only ${peaks.validTimestamps} completed transaction(s) across ${peaks.distinctDays} day(s) in this filter range. Record at least 3 transactions across 2+ days to identify peak sales days and hours.
-              </div>
+              <div class="small text-muted">Available once 3+ completed orders are recorded across 2+ days.</div>
             `}
           </div>
         </div>`;

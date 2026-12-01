@@ -612,6 +612,9 @@ body {
   margin: .18rem 0 0;
   font-size: .86rem;
 }
+.page-subtitle:empty {
+  display: none;
+}
 .breadcrumb {
   font-size: .78rem;
   font-weight: 500;

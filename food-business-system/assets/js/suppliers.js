@@ -5,7 +5,7 @@
 
 const Suppliers = {
   title: 'Suppliers',
-  subtitle: 'Manage raw-ingredient suppliers, assigned ingredients and restock logs',
+  subtitle: '',
   state: { search: '', status: '', product: '', page: 1 },
   suppliers: [],
   products: [],
@@ -14,10 +14,6 @@ const Suppliers = {
   async render(el) {
     const isAdmin = Auth.isAdmin();
     const canEditSup = isAdmin || Auth.can('suppliers');
-    const subEl = document.getElementById('page-subtitle');
-    if (subEl) {
-      subEl.textContent = 'Manage raw-ingredient suppliers, assigned ingredients and restock logs';
-    }
     el.innerHTML = `
       <div class="card">
         <div class="card-body border-bottom"><div class="toolbar">
@@ -160,10 +156,7 @@ const Suppliers = {
         <div class="col-12"><label class="form-label required">Business Address</label><textarea class="form-control" name="address" rows="2" maxlength="200">${Utils.esc(s.address)}</textarea></div>
         <div class="col-12">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <div>
-              <label class="form-label mb-0">Ingredients Supplied <span class="text-muted fw-normal small">(Raw Ingredients Only)</span></label>
-              <div class="form-text mt-0">Suppliers can only restock raw ingredients assigned here. Finished menu products cannot be supplied.</div>
-            </div>
+            <label class="form-label mb-0">Ingredients Supplied</label>
             <button type="button" class="btn btn-soft btn-sm" id="sup-toggle-new-ing">
               <i class="bi bi-plus-circle me-1"></i>Add New Ingredient
             </button>
@@ -172,8 +165,7 @@ const Suppliers = {
           <!-- Inline Brand-New Raw Ingredient Creator -->
           <div class="p-3 mb-2 border rounded-3 bg-light d-none" id="sup-new-ing-box">
             <div class="d-flex justify-content-between align-items-center mb-2">
-              <span class="fw-semibold small"><i class="bi bi-box-seam text-primary me-1"></i>Create Brand-New Raw Ingredient</span>
-              <span class="text-muted small">Adds to Inventory &amp; selects for this supplier</span>
+              <span class="fw-semibold small"><i class="bi bi-box-seam text-primary me-1"></i>New Raw Ingredient</span>
             </div>
             <div class="row g-2">
               <div class="col-sm-6">

@@ -7,19 +7,24 @@
 
 const Sales = {
   title: 'Sales & POS',
-  subtitle: 'Process orders at the counter, print receipts and review transaction history',
+  subtitle: '',
   view: 'pos',
   pos: { search: '', category: '', cart: [], customerId: '', discountType: 'none', discountValue: '', cash: '', busy: false },
   hstate: { search: '', from: '', to: '', customerId: '', page: 1 },
 
   async render(el) {
+    const isAdmin = Auth.isAdmin();
+    if (!isAdmin) this.view = 'pos';
+    const titleEl = document.getElementById('page-title');
+    if (titleEl) titleEl.textContent = isAdmin ? 'Sales & POS' : 'Point of Sale';
     el.innerHTML = `
-      <ul class="nav nav-pills section-tabs mb-3">
+      ${isAdmin ? `<ul class="nav nav-pills section-tabs mb-3">
         <li class="nav-item"><button class="nav-link ${this.view === 'pos' ? 'active' : ''}" data-view="pos"><i class="bi bi-cart3 me-1"></i>Point of Sale (POS)</button></li>
         <li class="nav-item"><button class="nav-link ${this.view === 'history' ? 'active' : ''}" data-view="history"><i class="bi bi-receipt-cutoff me-1"></i>Transaction History</button></li>
-      </ul>
+      </ul>` : ''}
       <div id="sales-view"></div>`;
     el.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.view === 'history' && !Auth.isAdmin()) return;
       this.view = b.dataset.view;
       el.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('active', x === b));
       this.renderView();
@@ -31,8 +36,13 @@ const Sales = {
     if (typeof Prefs !== 'undefined' && typeof Prefs.syncProductImages === 'function') {
       await Prefs.syncProductImages();
     }
+    const isAdmin = Auth.isAdmin();
     const [allProducts, categories, customers, txns] = await Promise.all([
-      DB.getAll('products'), DB.getAll('categories'), DB.getAll('customers'), DB.getAll('transactions')]);
+      DB.getAll('products'),
+      DB.getAll('categories'),
+      DB.getAll('customers'),
+      isAdmin ? DB.getAll('transactions') : Promise.resolve([])
+    ]);
     // POS strictly sells finished menu items (excludes raw ingredients)
     this.products = allProducts.filter(p => !p.isIngredient && !String(p.id || '').startsWith('ING-'));
     this.products.forEach(p => {
@@ -42,7 +52,7 @@ const Sales = {
     });
     this.categories = categories.sort((a, b) => a.name.localeCompare(b.name));
     this.customers = customers.sort((a, b) => a.name.localeCompare(b.name));
-    this.txns = txns.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    this.txns = isAdmin ? txns.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)) : [];
     this.reconcileCart();
     this.renderView();
   },
@@ -67,7 +77,11 @@ const Sales = {
 
   renderView() {
     if (!document.getElementById('sales-view')) return;
-    if (this.view === 'history') this.renderHistory(); else this.renderPOS();
+    if (this.view === 'history' && Auth.isAdmin()) this.renderHistory();
+    else {
+      this.view = 'pos';
+      this.renderPOS();
+    }
   },
 
   /* =========================================================
@@ -533,11 +547,16 @@ const Sales = {
   },
 
   /* =========================================================
-     TRANSACTION HISTORY
+     TRANSACTION HISTORY (ADMINISTRATOR ONLY)
      ========================================================= */
   renderHistory() {
+    if (!Auth.isAdmin()) {
+      this.view = 'pos';
+      this.renderPOS();
+      return;
+    }
     const s = this.hstate;
-    const isAdmin = Auth.isAdmin();
+    const isAdmin = true;
     const box = document.getElementById('sales-view');
     box.innerHTML = `<div class="card">
       <div class="card-body border-bottom"><div class="toolbar">
@@ -638,8 +657,7 @@ const Sales = {
       title: `Void Transaction ${t.id}`,
       danger: true,
       confirmText: 'Void & Restore Stock',
-      message: `Void transaction <strong>${Utils.esc(t.id)}</strong> (${Utils.money(t.total)})?<br>
-        <span class="small text-muted">Sold quantities will be restored to inventory and this transaction will be excluded from sales revenue and trend calculations.</span>`
+      message: `Void transaction <strong>${Utils.esc(t.id)}</strong> (${Utils.money(t.total)}) and restore sold quantities to stock?`
     });
     if (!ok) return;
     try {

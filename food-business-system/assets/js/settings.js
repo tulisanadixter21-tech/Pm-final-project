@@ -5,7 +5,7 @@
 
 const SettingsPage = {
   title: 'Settings',
-  subtitle: 'Configure business details, currency, receipt layout, alert thresholds and preferences',
+  subtitle: '',
 
   async render(el) {
     const s = App.settings;
@@ -30,27 +30,23 @@ const SettingsPage = {
               <div class="col-sm-6"><label class="form-label required" for="set-phone">Contact Number</label>
                 <input class="form-control" id="set-phone" name="phone" autocomplete="tel" value="${Utils.esc(s.phone)}" maxlength="30"></div>
               <div class="col-sm-6"><label class="form-label" for="set-email">Email</label>
-                <input type="email" class="form-control" id="set-email" name="email" autocomplete="email" value="${Utils.esc(s.email || '')}" maxlength="80"></div>
+                <input type="email" class="form-control" id="set-email" name="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" value="${Utils.esc(s.email || '')}" maxlength="80"></div>
 
               <div class="col-sm-6"><label class="form-label required" for="set-low-stock">Default Low Stock Threshold</label>
-                <input type="number" class="form-control" id="set-low-stock" name="lowStockThreshold" aria-describedby="set-low-stock-help" min="0" step="1" value="${s.lowStockThreshold ?? 10}">
-                <div class="form-text" id="set-low-stock-help">Default reorder level for newly created menu products.</div></div>
-              <div class="col-sm-6 d-flex align-items-center">
-                <button type="button" class="btn btn-soft btn-sm mt-sm-2" id="apply-threshold">
+                <input type="number" class="form-control" id="set-low-stock" name="lowStockThreshold" min="0" step="1" value="${s.lowStockThreshold ?? 10}"></div>
+              <div class="col-sm-6 d-flex align-items-end">
+                <button type="button" class="btn btn-soft btn-sm mb-1" id="apply-threshold">
                   <i class="bi bi-arrow-repeat me-1"></i>Apply threshold to menu products
                 </button>
               </div>
 
-              <div class="col-12"><hr class="my-1"><h2 class="h6 fw-semibold mb-0">Expiration &amp; Shelf-Life Warning Periods <span class="text-muted fw-normal small">(days before expiration)</span></h2></div>
+              <div class="col-12"><hr class="my-1"><h2 class="h6 fw-semibold mb-0">Expiration Warning Periods (Days)</h2></div>
               <div class="col-sm-4"><label class="form-label required" for="set-expiry-near">Nearing Expiration</label>
-                <input type="number" class="form-control" id="set-expiry-near" name="expiryNearDays" aria-describedby="set-expiry-near-help" min="1" max="365" step="1" value="${s.expiryNearDays ?? 7}">
-                <div class="form-text" id="set-expiry-near-help">Default: 7 days before expiry.</div></div>
+                <input type="number" class="form-control" id="set-expiry-near" name="expiryNearDays" min="1" max="365" step="1" value="${s.expiryNearDays ?? 7}"></div>
               <div class="col-sm-4"><label class="form-label required" for="set-expiry-very-soon">Expiring Very Soon</label>
-                <input type="number" class="form-control" id="set-expiry-very-soon" name="expiryVerySoonDays" aria-describedby="set-expiry-soon-help" min="1" max="365" step="1" value="${s.expiryVerySoonDays ?? 3}">
-                <div class="form-text" id="set-expiry-soon-help">Default: 3 days before expiry.</div></div>
+                <input type="number" class="form-control" id="set-expiry-very-soon" name="expiryVerySoonDays" min="1" max="365" step="1" value="${s.expiryVerySoonDays ?? 3}"></div>
               <div class="col-sm-4"><label class="form-label required" for="set-expiry-critical">Immediate Alert</label>
-                <input type="number" class="form-control" id="set-expiry-critical" name="expiryCriticalDays" aria-describedby="set-expiry-crit-help" min="0" max="365" step="1" value="${s.expiryCriticalDays ?? 1}">
-                <div class="form-text" id="set-expiry-crit-help">Default: 1 day before expiry.</div></div>
+                <input type="number" class="form-control" id="set-expiry-critical" name="expiryCriticalDays" min="0" max="365" step="1" value="${s.expiryCriticalDays ?? 1}"></div>
 
               <div class="col-12"><hr class="my-1"><h2 class="h6 fw-semibold mb-0">Receipt Information</h2></div>
               <div class="col-12"><label class="form-label" for="set-receipt-header">Receipt Header Message</label>
@@ -88,7 +84,6 @@ const SettingsPage = {
           <div class="card">
             <div class="card-header"><i class="bi bi-filetype-csv me-2"></i>Spreadsheet Exports (CSV)</div>
             <div class="card-body">
-              <p class="small text-muted mb-3">Download records as CSV files for Excel or Google Sheets.</p>
               <div class="row g-2">
                 <div class="col-6"><button type="button" class="btn btn-light btn-sm w-100 text-start" data-csv="products"><i class="bi bi-box-seam me-1"></i>Products</button></div>
                 <div class="col-6"><button type="button" class="btn btn-light btn-sm w-100 text-start" data-csv="inventory"><i class="bi bi-clipboard-data me-1"></i>Inventory</button></div>
@@ -153,7 +148,7 @@ const SettingsPage = {
       const ok = await Utils.confirm({
         title: 'Update reorder level on menu products',
         confirmText: 'Update Menu Products',
-        message: `Set the reorder level of all existing finished menu products to <strong>${val}</strong>? (Raw ingredient reorder thresholds in Inventory will not be changed.)`
+        message: `Set the reorder level of all menu products to <strong>${val}</strong>?`
       });
       if (!ok) return;
       try {

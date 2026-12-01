@@ -6,7 +6,7 @@
 
 const Products = {
   title: 'Products',
-  subtitle: 'Manage finished menu items, prices, categories, photos and available servings',
+  subtitle: '',
   state: { search: '', category: '', availability: '', status: '', sort: 'name-asc', viewMode: 'grid', page: 1 },
   products: [],
   categories: [],
@@ -17,12 +17,6 @@ const Products = {
     if (savedMode === 'grid' || savedMode === 'list') this.state.viewMode = savedMode;
     const s = this.state;
     const isAdmin = Auth.isAdmin();
-    const subEl = document.getElementById('page-subtitle');
-    if (subEl) {
-      subEl.textContent = isAdmin
-        ? 'Manage finished menu items, prices, categories, photos and available servings'
-        : 'View menu items, check linked raw ingredient recipes and make fresh servings';
-    }
 
     el.innerHTML = `
       <!-- Top Controls Card -->
@@ -341,7 +335,6 @@ const Products = {
           <div class="img-preview mb-2" id="img-preview"><img src="${Utils.esc(image || Utils.FALLBACK_FOOD_IMAGE)}" alt="${Utils.esc(p.name || 'Product image preview')}" onerror="this.onerror=null;this.src='${Utils.FALLBACK_FOOD_IMAGE}'"></div>
           <input type="file" accept="image/*" class="form-control form-control-sm" id="img-input">
           <button type="button" class="btn btn-link btn-sm text-danger px-0 ${image ? '' : 'd-none'}" id="img-remove"><i class="bi bi-x-circle me-1"></i>Remove image</button>
-          <div class="form-text">JPG or PNG up to 5 MB.</div>
         </div>
         <div class="col-md-8"><div class="row g-3">
           <div class="col-sm-5"><label class="form-label required">Product ID / SKU</label>
@@ -362,23 +355,19 @@ const Products = {
         <div class="col-sm-6 col-md-3"><label class="form-label required">Cost Price (${Utils.currencySymbol()})</label>
           <input type="number" class="form-control" name="cost" min="0" step="0.01" value="${p.cost}"></div>
         <div class="col-sm-4 col-md-2"><label class="form-label required">${isEdit ? 'Available Servings' : 'Initial Servings'}</label>
-          <input type="number" class="form-control" name="stock" min="0" step="1" value="${p.stock}" ${isEdit ? 'readonly title="Use Make on the product card to produce new servings from raw ingredients"' : ''}></div>
+          <input type="number" class="form-control" name="stock" min="0" step="1" value="${p.stock}" ${isEdit ? 'readonly title="Use Make on the product card to produce new servings"' : ''}></div>
         <div class="col-sm-4 col-md-2"><label class="form-label required">Reorder Level</label>
           <input type="number" class="form-control" name="reorderLevel" min="0" step="1" value="${p.reorderLevel}"></div>
         <div class="col-sm-4 col-md-2"><label class="form-label">Status</label>
           <select class="form-select" name="status"><option value="active">Active</option><option value="inactive" ${p.status === 'inactive' ? 'selected' : ''}>Inactive</option></select></div>
 
-        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="col-12">
           <div class="small text-muted" id="margin-info"></div>
-          ${isEdit ? '<div class="small text-muted"><i class="bi bi-info-circle me-1"></i>Use <strong>Make</strong> on the product card to produce servings from raw ingredients.</div>' : ''}
         </div>
 
         <div class="col-12 border-top pt-3">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <div>
-              <label class="form-label mb-0 fw-semibold">Ingredients Used per Serving (Recipe)</label>
-              <div class="form-text mt-0">Supports fractional quantities (e.g. <code>0.12</code> kg, <code>0.25</code> ball). Expired batches are never used.</div>
-            </div>
+            <label class="form-label mb-0 fw-semibold">Ingredients Used per Serving (Recipe)</label>
             <div class="d-flex gap-2 align-items-center">
               <span class="small text-muted" id="recipe-cost-info"></span>
               <button type="button" class="btn btn-light btn-sm d-none" id="use-recipe-cost">Use Recipe Cost</button>
@@ -671,9 +660,8 @@ const Products = {
               <input class="form-control" id="produce-after" readonly value="${Utils.num(p.stock + 1)} ${Utils.esc(p.unit)}">
             </div>
           </div>
-          <div class="small text-muted mb-2">Ingredient deductions use <strong>FEFO (First Expired, First Out)</strong> and strictly exclude expired batches:</div>
           <div class="table-wrap"><table class="table table-sm mb-0">
-            <thead><tr><th>Ingredient</th><th class="text-end">Needed</th><th class="text-end">Usable (Non-Expired)</th><th class="text-end">Expired (Excluded)</th><th>Status</th></tr></thead>
+            <thead><tr><th>Ingredient</th><th class="text-end">Needed</th><th class="text-end">Usable</th><th class="text-end">Expired</th><th>Status</th></tr></thead>
             <tbody id="produce-preview"></tbody>
           </table></div>
         </form>`,
@@ -818,8 +806,7 @@ const Products = {
     }
     const ok = await Utils.confirm({
       title: 'Delete product', danger: true, confirmText: 'Delete Product',
-      message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})? This cannot be undone.<br>
-        <span class="small text-muted">Past sales and movement records keep their saved product names. Consider setting the product to <em>Inactive</em> instead if you may sell it again.</span>`
+      message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})? This cannot be undone.`
     });
     if (!ok) return;
     try {

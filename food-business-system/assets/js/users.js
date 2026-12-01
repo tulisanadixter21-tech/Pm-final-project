@@ -5,7 +5,7 @@
 
 const Users = {
   title: 'User Management',
-  subtitle: 'Manage administrator and staff accounts and module permissions',
+  subtitle: '',
   state: { search: '', role: '', status: '', page: 1 },
   users: [],
 
@@ -120,9 +120,9 @@ const Users = {
       body: `<form id="usr-form" novalidate><div class="row g-3">
         <div class="col-sm-4"><label class="form-label">User ID</label><input class="form-control mono" name="id" value="${Utils.esc(u.id)}" readonly></div>
         <div class="col-sm-8"><label class="form-label required">Full Name</label><input class="form-control" name="fullName" value="${Utils.esc(u.fullName)}" maxlength="80" autofocus></div>
-        <div class="col-sm-6"><label class="form-label required">Username</label><input class="form-control mono" name="username" value="${Utils.esc(u.username)}" maxlength="30"></div>
+        <div class="col-sm-6"><label class="form-label required">Username</label><input class="form-control mono" name="username" autocorrect="off" autocapitalize="none" spellcheck="false" value="${Utils.esc(u.username)}" maxlength="30"></div>
         <div class="col-sm-6"><label class="form-label required">Password</label>
-          <input type="text" class="form-control" name="password" value="${Utils.esc(u.password)}" maxlength="40" placeholder="Password (min. 4 chars)"></div>
+          <input type="text" class="form-control" name="password" value="${Utils.esc(u.password)}" maxlength="40" placeholder="Min. 4 characters"></div>
         <div class="col-sm-4"><label class="form-label required">Role</label>
           <select class="form-select" name="role" id="usr-form-role" ${!isAdminActor ? 'disabled' : ''}>
             ${isAdminActor ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrator</option>` : ''}
@@ -132,7 +132,7 @@ const Users = {
         <div class="col-sm-4"><label class="form-label">Account Status</label>
           <select class="form-select" name="status"><option value="active">Active</option><option value="inactive" ${u.status === 'inactive' ? 'selected' : ''}>Inactive</option></select></div>
         <div class="col-12" id="perm-box">
-          <label class="form-label">Assigned Module Permissions <span class="text-muted small">(Role-Based Access Control · CIA Triad)</span></label>
+          <label class="form-label">Assigned Module Permissions</label>
           <div class="row g-2 p-2 border rounded-3">
             ${Auth.MODULES.map(mod => {
               const adminOnly = Auth.ADMIN_ONLY.includes(mod.key);
@@ -143,7 +143,6 @@ const Users = {
               </label></div>`;
             }).join('')}
           </div>
-          <div class="form-text"><strong>CIA Triad Policy:</strong> Dashboard, Reports, User Management, and Settings are strictly reserved for Administrators (Confidentiality &amp; Integrity). Staff accounts can only access operational modules required by their role.</div>
         </div>
       </div></form>`,
       footer: `<button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>

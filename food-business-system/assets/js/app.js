@@ -93,8 +93,12 @@ const App = {
     });
     document.getElementById('login-toggle-pw').addEventListener('click', e => {
       const input = document.getElementById('login-password');
-      input.type = input.type === 'password' ? 'text' : 'password';
-      e.currentTarget.innerHTML = `<i class="bi bi-eye${input.type === 'password' ? '' : '-slash'}"></i>`;
+      const unmasked = input.type === 'password';
+      input.type = unmasked ? 'text' : 'password';
+      e.currentTarget.setAttribute('aria-pressed', String(unmasked));
+      e.currentTarget.setAttribute('aria-label', unmasked ? 'Hide password' : 'Show password');
+      e.currentTarget.title = unmasked ? 'Hide password' : 'Show password';
+      e.currentTarget.innerHTML = `<i class="bi bi-eye${unmasked ? '-slash' : ''}"></i>`;
     });
   },
 

@@ -8,7 +8,7 @@
 
 const Inventory = {
   title: 'Inventory',
-  subtitle: 'Manage raw ingredients, kitchen supplies, perishable batches, shelf life and movement history',
+  subtitle: '',
   view: 'stock',
   state: { search: '', category: '', status: '', expiry: '', sort: 'priority', viewMode: 'grid', page: 1 },
   bstate: { search: '', filter: 'all', page: 1 },
@@ -625,9 +625,8 @@ const Inventory = {
     box.innerHTML = `<div class="card">
       <div class="card-body border-bottom">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <div class="small text-muted">
-            <i class="bi bi-info-circle me-1"></i>FEFO (First Expired, First Out) is active: sales and stock-outs automatically deduct from the earliest-expiring non-expired batch first.
-            Warning thresholds: <span class="badge badge-soft-warning">Nearing ≤ ${th.near}d</span>
+          <div class="d-flex flex-wrap align-items-center gap-1">
+            <span class="badge badge-soft-warning">Nearing ≤ ${th.near}d</span>
             <span class="badge badge-soft-orange">Very Soon ≤ ${th.verySoon}d</span>
             <span class="badge badge-soft-danger">Expired &lt; 0d</span>
           </div>
@@ -814,7 +813,7 @@ const Inventory = {
               <input type="date" class="form-control" name="expirationDate" value="${defaultExpStr}"></div>
           ` : ''}
           <div class="col-12">
-            <label class="form-label">Assigned Active Suppliers <span class="text-muted fw-normal small">(who can restock this ingredient)</span></label>
+            <label class="form-label">Assigned Active Suppliers</label>
             <div class="row g-2 p-2 border rounded-3" style="max-height:140px;overflow-y:auto">
               ${activeSups.length ? activeSups.map(s => `<div class="col-sm-6">
                 <label class="form-check d-flex align-items-center gap-2 mb-0">
@@ -933,7 +932,7 @@ const Inventory = {
       title: 'Delete raw ingredient',
       danger: true,
       confirmText: 'Delete Ingredient',
-      message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})? This removes it from Inventory and unassigns it from suppliers.`
+      message: `Delete <strong>${Utils.esc(p.name)}</strong> (${Utils.esc(p.id)})?`
     });
     if (!ok) return;
     try {
@@ -1010,8 +1009,7 @@ const Inventory = {
               ? `<select class="form-select" name="supplierId">
                   <option value="">Select assigned supplier…</option>
                   ${linked.map(s => `<option value="${Utils.esc(s.id)}">${Utils.esc(s.name)} (${Utils.esc(s.id)})</option>`).join('')}
-                </select>
-                <div class="form-text">Only active suppliers assigned to ${Utils.esc(p.name)} can restock this ingredient.</div>`
+                </select>`
               : `<div class="alert alert-soft-warning small mb-0">
                   <i class="bi bi-exclamation-triangle me-1"></i>No active supplier is assigned to supply <strong>${Utils.esc(p.name)}</strong>.
                   ${Auth.can('suppliers') ? ' <a href="#/suppliers" data-bs-dismiss="modal">Assign a supplier first</a>.' : ' Ask an administrator to assign one.'}
@@ -1117,8 +1115,7 @@ const Inventory = {
       title: 'Discard all expired batches',
       danger: true,
       confirmText: `Discard ${expiredRows.length} Expired Batch${expiredRows.length === 1 ? '' : 'es'}`,
-      message: `Discard <strong>${expiredRows.length} expired batch${expiredRows.length === 1 ? '' : 'es'}</strong> across <strong>${itemCount} ingredient${itemCount === 1 ? '' : 's'}</strong>?<br>
-        <span class="small text-muted">Safe and non-expired batches will not be affected, and every write-off will be recorded in Movement History.</span>`
+      message: `Discard <strong>${expiredRows.length} expired batch${expiredRows.length === 1 ? '' : 'es'}</strong> across <strong>${itemCount} ingredient${itemCount === 1 ? '' : 's'}</strong>?`
     });
     if (!ok) return;
     try {

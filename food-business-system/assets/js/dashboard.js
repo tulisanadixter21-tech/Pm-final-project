@@ -8,7 +8,7 @@
 
 const Dashboard = {
   title: 'Dashboard',
-  subtitle: "Overview of today's sales, shelf-life alerts, revenue trends and kitchen stock health",
+  subtitle: '',
   bestSort: 'qty',
   trendMode: 'daily',
   mixMode: 'category',
@@ -52,7 +52,7 @@ const Dashboard = {
       todayPill = '<span class="dash-kpi-pill neutral">0 orders today</span>';
       todaySub = yesterday.revenue > 0
         ? `Yesterday: ${Utils.money(yesterday.revenue)} (${yesterday.count} order${yesterday.count === 1 ? '' : 's'})`
-        : 'Ready for counter orders';
+        : 'No orders yet today';
     } else if (change !== null) {
       const up = change >= 0;
       todayPill = `<span class="dash-kpi-pill ${up ? 'up' : 'down'}"><i class="bi bi-arrow-${up ? 'up' : 'down'}-right"></i>${Math.abs(change).toFixed(1)}%</span>`;
@@ -104,20 +104,14 @@ const Dashboard = {
     const verySoonBatchCount = expBatches.filter(b => b.status.key === 'very-soon').length;
     const nearBatchCount = expBatches.filter(b => b.status.key === 'nearing').length;
     const canSeeSales = Auth.isAdmin() || Auth.can('sales');
-    const subEl = document.getElementById('page-subtitle');
-    if (subEl) {
-      subEl.textContent = canSeeSales
-        ? "Overview of today's sales, shelf-life alerts, revenue trends and kitchen stock health"
-        : 'Overview of kitchen menu servings, raw ingredient shelf-life alerts and stock levels';
-    }
 
     const alertIssues = status.out + status.low;
     const stockHealthPill = alertIssues > 0
       ? `<span class="dash-kpi-pill ${status.out > 0 ? 'down' : 'warn'}">${status.out > 0 ? `${status.out} out` : ''}${status.out > 0 && status.low > 0 ? ' · ' : ''}${status.low > 0 ? `${status.low} low` : ''}</span>`
       : '<span class="dash-kpi-pill up">All stocked</span>';
     const stockHealthSub = expBatchCount > 0
-      ? `${expBatchCount} expired batch${expBatchCount === 1 ? '' : 'es'} excluded (FEFO)`
-      : 'Perishable batches tracked via FEFO';
+      ? `${expBatchCount} expired batch${expBatchCount === 1 ? '' : 'es'} excluded`
+      : `${Utils.num(activeIngredients.length)} active ingredients`;
 
     el.innerHTML = `
       ${Auth.can('inventory') && (expBatchCount > 0 || verySoonBatchCount > 0) && Prefs.get('expiryAlerts') !== false ? `
@@ -129,7 +123,6 @@ const Dashboard = {
           ${expBatchCount > 0 && verySoonBatchCount > 0 ? ' · ' : ''}
           ${verySoonBatchCount > 0 ? `<span class="fw-semibold">${Utils.num(verySoonBatchCount)} expiring within ${th.verySoon}d</span>` : ''}
           ${nearBatchCount > 0 ? ` · <span>${Utils.num(nearBatchCount)} nearing expiry (≤${th.near}d)</span>` : ''}
-          <span class="text-muted d-none d-md-inline"> — FEFO auto-excludes expired stock from kitchen prep.</span>
         </div>
         <a href="#/inventory" class="btn btn-sm ${expBatchCount > 0 ? 'btn-danger' : 'btn-outline-dark'} dash-alert-cta" id="dash-open-expiring">
           <i class="bi bi-hourglass-split me-1"></i>Review Batches
@@ -167,7 +160,7 @@ const Dashboard = {
                 <span class="dash-kpi-pill info">${Utils.num(this.txns.length)} order${this.txns.length === 1 ? '' : 's'}</span>
               </div>
               <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
-                <span>Avg ${Utils.money(allTimeTotals.avgOrder)}/order · Est. profit ${Utils.money(allTimeTotals.profit)}</span>
+                <span>Avg ${Utils.money(allTimeTotals.avgOrder)} · Profit ${Utils.money(allTimeTotals.profit)}</span>
                 <i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>
               </div>
             </article>
@@ -185,7 +178,7 @@ const Dashboard = {
               <span class="dash-kpi-pill neutral">${Utils.num(totalReadyServings)} servings</span>
             </div>
             <div class="stat-sub mt-auto d-flex align-items-center justify-content-between gap-2">
-              <span>Prepared menu servings available for POS</span>
+              <span>${Utils.num(categories.length)} menu categories</span>
               ${Auth.can('products') ? '<i class="bi bi-arrow-right-short dash-kpi-arrow" aria-hidden="true"></i>' : ''}
             </div>
           </article>
@@ -268,10 +261,7 @@ const Dashboard = {
         <div class="col-xl-7">
           <div class="card h-100 dash-best-card">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div>
-                <h2 class="card-title-sm mb-0"><i class="bi bi-trophy text-warning me-1"></i>Top-Selling Menu Items</h2>
-                <div class="cell-sub" id="best-sort-label">Ranked by quantity sold in selected period</div>
-              </div>
+              <h2 class="card-title-sm mb-0"><i class="bi bi-trophy text-warning me-1"></i>Top-Selling Menu Items</h2>
               <div class="d-flex align-items-center gap-2">
                 <div class="btn-group btn-group-sm" id="dash-best-sort" role="group" aria-label="Rank best-sellers">
                   <button type="button" class="btn ${this.bestSort === 'qty' ? 'btn-primary' : 'btn-light'}" data-bsort="qty">By Qty</button>
@@ -292,10 +282,7 @@ const Dashboard = {
         <div class="col-xl-5">
           <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div>
-                <h2 class="card-title-sm mb-0"><i class="bi bi-bar-chart-steps text-primary me-1"></i><span id="mix-card-title">${this.mixMode === 'hourly' ? 'Hourly Order Activity' : 'Revenue by Category'}</span></h2>
-                <div class="cell-sub" id="mix-card-sub">Distribution in selected period</div>
-              </div>
+              <h2 class="card-title-sm mb-0"><i class="bi bi-bar-chart-steps text-primary me-1"></i><span id="mix-card-title">${this.mixMode === 'hourly' ? 'Hourly Order Activity' : 'Revenue by Category'}</span></h2>
               <div class="btn-group btn-group-sm" id="dash-mix-mode" role="group" aria-label="Secondary chart view">
                 <button type="button" class="btn ${this.mixMode === 'category' ? 'btn-primary' : 'btn-light'}" data-mmode="category">Categories</button>
                 <button type="button" class="btn ${this.mixMode === 'hourly' ? 'btn-primary' : 'btn-light'}" data-mmode="hourly">Hourly</button>
@@ -709,9 +696,10 @@ const Dashboard = {
     const peakEl = document.getElementById('dash-peak-insights');
     if (peakEl) {
       if (!peaks.sufficient) {
-        peakEl.innerHTML = `
-          <span class="text-muted"><i class="bi bi-clock-history me-1"></i><strong>Peak Activity:</strong> ${peaks.validTimestamps} completed order${peaks.validTimestamps === 1 ? '' : 's'} across ${peaks.distinctDays} active day${peaks.distinctDays === 1 ? '' : 's'} (peak day &amp; hour badges appear at 3+ orders across 2+ days).</span>`;
+        peakEl.innerHTML = '';
+        peakEl.classList.add('d-none');
       } else {
+        peakEl.classList.remove('d-none');
         peakEl.innerHTML = `
           <div class="d-flex flex-wrap gap-2 align-items-center">
             <span class="badge badge-soft-success"><i class="bi bi-calendar-event me-1"></i>Peak Day: ${Utils.esc(peaks.peakDay.label)} (${Utils.money(peaks.peakDay.revenue)} · ${peaks.peakDay.count} order${peaks.peakDay.count === 1 ? '' : 's'})</span>
